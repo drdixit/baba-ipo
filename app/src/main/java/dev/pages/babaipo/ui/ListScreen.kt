@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -56,7 +57,10 @@ import dev.pages.babaipo.data.Stage
 import dev.pages.babaipo.data.ago
 import dev.pages.babaipo.data.gmpPercent
 import dev.pages.babaipo.data.isOld
+import dev.pages.babaipo.data.listingPercent
 import dev.pages.babaipo.data.nextStep
+import dev.pages.babaipo.data.officialPages
+import dev.pages.babaipo.data.rupees
 import dev.pages.babaipo.data.signedPercent
 import dev.pages.babaipo.data.signedRupees
 import dev.pages.babaipo.data.stage
@@ -122,8 +126,14 @@ fun ListScreen(
 private fun IpoList(feed: IpoFeed, tab: Stage, state: FeedState, now: LocalDateTime, onOpen: (String) -> Unit) {
     val today = now.toLocalDate()
     val shown = feed.ipos.filter { it.stage(today) == tab }
-        .sortedBy { if (tab == Stage.Upcoming) it.opens else it.closes }
-        .let { if (tab == Stage.Closed) it.reversed() else it }
+        .sortedBy {
+            when (tab) {
+                Stage.Upcoming -> it.opens
+                Stage.Listed -> it.lists
+                else -> it.closes
+            }
+        }
+        .let { if (tab >= Stage.Closed) it.reversed() else it }
     val (sme, mainboard) = shown.partition { it.board == "SME" }
     val bottomBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -143,7 +153,14 @@ private fun IpoList(feed: IpoFeed, tab: Stage, state: FeedState, now: LocalDateT
 
 private fun LazyListScope.group(title: String, ipos: List<Ipo>, now: LocalDateTime, onOpen: (String) -> Unit) {
     if (ipos.isEmpty()) return
-    item(key = title) { GroupHeader(title, showGmp = ipos.any { it.gmp != null }) }
+    item(key = title) { GroupHeader(
+            title,
+            when {
+                ipos.any { it.stage(now.toLocalDate()) == Stage.Listed } -> "Listed at"
+                ipos.any { it.gmp != null } -> "GMP"
+                else -> null
+            },
+        ) }
     itemsIndexed(ipos, key = { _, ipo -> ipo.id }) { i, ipo ->
         // Rows join into one card: only the first and last have round corners.
         val top = if (i == 0) CardRadius else 0.dp
@@ -162,14 +179,14 @@ private fun LazyListScope.group(title: String, ipos: List<Ipo>, now: LocalDateTi
 }
 
 @Composable
-private fun GroupHeader(title: String, showGmp: Boolean) {
+private fun GroupHeader(title: String, numbers: String?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = muted)
-        if (showGmp) Text("GMP", style = MaterialTheme.typography.titleSmall, color = muted)
+        if (numbers != null) Text(numbers, style = MaterialTheme.typography.titleSmall, color = muted)
     }
 }
 
@@ -200,8 +217,10 @@ private fun ListStatus(feed: IpoFeed, state: FeedState, now: LocalDateTime) {
 @Composable
 private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit) {
     var expanded by rememberSaveable(ipo.id) { mutableStateOf(false) }
-    val gmp = ipo.gmp
     val today = now.toLocalDate()
+    val listed = ipo.stage(today) == Stage.Listed
+    // After listing the real price matters, not the GMP. Details still shows both.
+    val gmp = if (listed) null else ipo.gmp
     val open = Modifier.clickable(onClickLabel = "See details") { onOpen(ipo.id) }
     // Both halves share one height, so a press fills the row from edge to edge.
     Row((if (gmp == null) open else Modifier).fillMaxWidth().heightIn(min = 72.dp).height(IntrinsicSize.Min)) {
@@ -222,7 +241,8 @@ private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit) {
         }
         when {
             gmp != null -> GmpToggle(ipo, gmp, now, expanded) { expanded = !expanded }
-            today <= ipo.lists -> Text(
+            listed -> ipo.listingPrice?.let { ListingPrice(ipo, it) }
+            else -> Text(
                 "No GMP yet",
                 Modifier.align(Alignment.CenterVertically).padding(end = 16.dp),
                 style = MaterialTheme.typography.bodyMedium,
@@ -231,7 +251,20 @@ private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit) {
         }
     }
     if (gmp != null) {
-        Expandable(expanded) { GmpSources(gmp, now) }
+        Expandable(expanded) { GmpSources(gmp, now, ipo.officialPages) }
+    }
+}
+
+@Composable
+private fun RowScope.ListingPrice(ipo: Ipo, price: Double) {
+    val percent = ipo.listingPercent(price)
+    Column(
+        Modifier.align(Alignment.CenterVertically).padding(end = 16.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(rupees(price), style = MaterialTheme.typography.titleMedium)
+        Text(signedPercent(percent), style = MaterialTheme.typography.bodyMedium, color = amountColor(price - ipo.priceHigh))
     }
 }
 

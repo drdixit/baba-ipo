@@ -18,6 +18,10 @@ class IpoTest {
         assertEquals(Stage.Open, ipo.stage(d))
         assertEquals(Stage.Open, ipo.stage(d.plusDays(2)))
         assertEquals(Stage.Closed, ipo.stage(d.plusDays(3)))
+        assertEquals(Stage.Closed, ipo.stage(d.plusDays(5)))
+        assertEquals(Stage.Listed, ipo.stage(d.plusDays(6)))
+        // On the listing day it moves as soon as the first price is known.
+        assertEquals(Stage.Listed, ipo.copy(listingPrice = 129.8).stage(d.plusDays(5)))
     }
 
     @Test fun nextStepFollowsTheIpo() {
@@ -26,7 +30,9 @@ class IpoTest {
         assertEquals("Closes today", ipo.nextStep(d.plusDays(2)))
         assertEquals("Allotment today", ipo.nextStep(d.plusDays(3)))
         assertEquals("Lists tomorrow", ipo.nextStep(d.plusDays(4)))
+        assertEquals("Lists today", ipo.nextStep(d.plusDays(5)))
         assertEquals("Listed on 15 Jan", ipo.nextStep(d.plusDays(6)))
+        assertEquals("Listed on 15 Jan", ipo.copy(listingPrice = 129.8).nextStep(d.plusDays(5)))
     }
 
     @Test fun moneyUsesIndianFormat() {
@@ -40,6 +46,10 @@ class IpoTest {
         assertEquals("+₹14.25", signedRupees(14.25))
         assertEquals("−₹1,234.05", signedRupees(-1234.05))
         assertEquals("₹102–108", ipo.priceBand)
+        assertEquals("₹129.80", rupees(129.8))
+        assertEquals("₹3,350", rupees(3350.0))
+        assertEquals(20, ipo.listingPercent(129.8))
+        assertEquals(-10, ipo.listingPercent(97.2))
     }
 
     @Test fun gmpGoesOldAfterADay() {
@@ -68,12 +78,14 @@ class IpoTest {
             "sources" to listOf(mapOf("url" to "https://example.com/ipo", "rupees" to 12.5, "seenAt" to seen)),
         )
         val feed = parseFeed(
-            mapOf("updatedAt" to seen, "ipos" to listOf(good, good + ("opens" to "soon"), good - "name", good + ("gmp" to gmp) + ("timesSubscribed" to 3L))),
+            mapOf("updatedAt" to seen, "ipos" to listOf(good, good + ("opens" to "soon"), good - "name", good + mapOf("issueSize" to 435L, "listingPrice" to 129.8, "nse" to "https://n", "bse" to "https://b"), good + ("gmp" to gmp) + ("timesSubscribed" to 3L))),
             ZoneId.of("Asia/Kolkata"),
         )
         val noon = LocalDateTime.of(2027, 1, 10, 12, 0)
         assertEquals(noon, feed.updatedAt)
-        assertEquals(listOf(ipo, ipo.copy(timesSubscribed = 3.0, gmp = Gmp(12.0, noon, listOf(GmpSource("https://example.com/ipo", 12.5, noon))))), feed.ipos)
+        val full = ipo.copy(issueSize = 435.0, listingPrice = 129.8, nse = "https://n", bse = "https://b")
+        assertEquals("NSE" to "https://n", full.officialPages.first())
+        assertEquals(listOf(ipo, full, ipo.copy(timesSubscribed = 3.0, gmp = Gmp(12.0, noon, listOf(GmpSource("https://example.com/ipo", 12.5, noon))))), feed.ipos)
     }
 
     @Test fun remindersComeOnceAndInTime() {

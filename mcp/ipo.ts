@@ -2,6 +2,8 @@ import * as z from 'zod'
 
 const day = z.iso.date()
 const url = z.url({ protocol: /^https?$/ })
+/** Only the exchange's own website, so a wrong link can never be shown as official. */
+const officialPage = (hostname: RegExp) => z.url({ protocol: /^https$/, hostname })
 const time = z.iso.datetime({ offset: true })
 
 /** What the AI sends. Only `name` is always needed: for a saved IPO, anything left out keeps its old value. */
@@ -18,14 +20,18 @@ export const IpoInput = z.strictObject({
   allotment: day.optional(),
   lists: day.optional(),
   timesSubscribed: z.number().nonnegative().optional().describe('Total subscription, such as 42.69'),
+  issueSize: z.number().positive().optional().describe('Total issue size in crore rupees, such as 435.5'),
+  listingPrice: z.number().positive().optional().describe('Price of the first trade on the listing day, in rupees. Only after it has listed. Never an estimate.'),
   source: url.optional().describe('Exact page the facts above were read from. Needed whenever any of them is sent. Prefer NSE or BSE.'),
-  listingSource: url.optional().describe('Page for allotment and lists, when it is a different one. NSE does not show these two dates.'),
+  listingSource: url.optional().describe('Page for allotment, lists and listingPrice, when it is a different one.'),
+  nse: officialPage(/(^|\.)nseindia\.(in|com)$/).optional().describe('NSE page of this IPO, not a list of IPOs'),
+  bse: officialPage(/(^|\.)bseindia\.com$/).optional().describe('BSE page of this IPO, not a list of IPOs'),
   gmp: z
     .strictObject({
       sources: z
         .array(
           z.strictObject({
-            url: url.describe('Exact page this number was read from'),
+            url: url.describe('The page about this IPO on that website, because people open it from the app. Not a list of many IPOs.'),
             rupees: z.number().describe('GMP in rupees exactly as the page shows it. Can be 0 or negative. Never a percentage.'),
             websiteTime: time.optional().describe('When the website says it last updated this number, such as 2026-12-27T11:45:00+05:30. Leave out if it does not say.'),
           }),
@@ -53,6 +59,10 @@ export type Ipo = {
   allotment: string
   lists: string
   timesSubscribed?: number
+  issueSize?: number
+  listingPrice?: number
+  nse?: string
+  bse?: string
   gmp?: Gmp
 }
 /** The one document the app reads. `parseFeed` in the app must understand it. */
@@ -63,7 +73,8 @@ export type History = { at: string; ipo: string; name: string; changes: Change[]
 export type Result = { name: string; id?: string; result: 'added' | 'updated' | 'no change' | 'refused'; why?: string }
 
 const required = ['board', 'priceLow', 'priceHigh', 'lotSize', 'minLots', 'opens', 'closes', 'allotment', 'lists'] as const
-const facts = [...required, 'timesSubscribed'] as const
+const facts = [...required, 'timesSubscribed', 'issueSize', 'listingPrice'] as const
+const links = ['nse', 'bse'] as const
 
 /** "Oswal Cables Ltd." and "Oswal Cables Limited IPO" are the same company. */
 export const idFor = (name: string) =>
@@ -119,9 +130,20 @@ function apply(id: string, old: Ipo | undefined, input: IpoInput, now: Date) {
     if (before && next[key] < next[before]) throw new Error(`${key} (${next[key]}) is before ${before} (${next[before]})`)
   })
 
+  // Listing days are Indian days.
+  const today = new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10)
+  if (input.listingPrice !== undefined && next.lists > today) throw new Error(`listingPrice was sent, but it lists on ${next.lists}`)
+
   const changes: Change[] = sent
     .filter(key => old?.[key] !== next[key])
-    .map(key => ({ what: key, from: old?.[key] ?? null, to: next[key]!, source: (key === 'allotment' || key === 'lists' ? input.listingSource : undefined) ?? input.source! }))
+    .map(key => ({ what: key, from: old?.[key] ?? null, to: next[key]!, source: (key === 'allotment' || key === 'lists' || key === 'listingPrice' ? input.listingSource : undefined) ?? input.source! }))
+
+  for (const key of links) {
+    const link = input[key]
+    if (!link || link === old?.[key]) continue
+    next[key] = link
+    changes.push({ what: key, from: old?.[key] ?? null, to: link, source: link })
+  }
 
   if (input.gmp) {
     const sources = input.gmp.sources.map(({ url, rupees, websiteTime }): Source => {

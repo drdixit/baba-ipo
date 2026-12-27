@@ -57,6 +57,20 @@ test('an old number on a website stays old', () => {
   assert.equal(both.gmp!.sources.length, 2)
 })
 
+test('keeps the listing price, issue size and official pages', () => {
+  const listed = { ...cable, opens: '2026-12-18', closes: '2026-12-22', allotment: '2026-12-23', lists: '2026-12-28' }
+  const pages = { nse: 'https://www.nseindia.in/market-data/issue-information?symbol=A', bse: 'https://www.bseindia.com/markets/publicIssues/DisplayIPO?id=1' }
+  const first = run(empty, { ...listed, ...pages, issueSize: 435.5, listingPrice: 129.8 })
+  const { nse: savedNse, bse, issueSize, listingPrice } = first.feed.ipos[0]!
+  assert.deepEqual({ nse: savedNse, bse, issueSize, listingPrice }, { ...pages, issueSize: 435.5, listingPrice: 129.8 })
+  // Links alone need no source, and sending the same ones again changes nothing.
+  assert.equal(run(first.feed, { name: 'Oswal Cables', ...pages }).results[0]!.result, 'no change')
+  assert.match(why(empty, { ...cable, listingPrice: 129.8 }), /it lists on 2027-01-04/)
+  for (const nse of ['https://nseindia.in.example.com/x', 'https://example.com/nseindia.in', 'http://www.nseindia.in/x']) {
+    assert.equal(IpoInput.safeParse({ ...cable, nse }).success, false, nse)
+  }
+})
+
 test('refuses broken data without losing the rest', () => {
   const mixed = run(empty, { ...cable, closes: '2026-12-01' }, { ...cable, name: 'Good Company' })
   assert.deepEqual(mixed.results.map(r => r.result), ['refused', 'added'])

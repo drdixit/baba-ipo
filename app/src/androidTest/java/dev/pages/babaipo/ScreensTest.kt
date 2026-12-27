@@ -1,6 +1,9 @@
 package dev.pages.babaipo
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -67,6 +70,29 @@ class ScreensTest {
         compose.onNodeWithText("SME").assertDoesNotExist()
     }
 
+    @Test fun officialPagesOpenFromTheList() {
+        val links = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { links += uri } }) {
+                BabaIpoTheme(false) { ListScreen(FeedState(feed), false, {}, {}, {}, {}, now) }
+            }
+        }
+        compose.onNodeWithText("+₹264", useUnmergedTree = true).performClick()
+        listOf("example.com", "NSE", "BSE").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("https://example.com/ipo-gmp", "https://www.nseindia.in/labtech", "https://www.bseindia.com/labtech"), links)
+    }
+
+    @Test fun listedShowsTheRealPrice() {
+        show(FeedState(feed))
+        compose.onNodeWithText("Listed").performClick()
+        compose.onNodeWithText("Listed at").assertIsDisplayed()
+        compose.onNodeWithText("₹810.50").assertIsDisplayed()
+        compose.onNodeWithText("+7%").assertIsDisplayed()
+        compose.onNodeWithText("Example Textiles").assertDoesNotExist()
+        compose.onNodeWithText("Example Pharma").performClick()
+        assertEquals("pharma", opened)
+    }
+
     @Test fun refreshSaysUpToDate() {
         show(FeedState(feed, justRefreshed = true))
         compose.onNodeWithText("Up to date").assertIsDisplayed()
@@ -103,7 +129,9 @@ class ScreensTest {
         }
         compose.onNodeWithText("Reminder on").assertIsDisplayed()
         compose.onNodeWithText("1 × 27 shares", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("₹1,100 crore").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Opens").assertDoesNotExist()
+        compose.onNodeWithText("NSE").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Closes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("example.com").assertDoesNotExist()
         compose.onNodeWithText("+₹264").performScrollTo().performClick()

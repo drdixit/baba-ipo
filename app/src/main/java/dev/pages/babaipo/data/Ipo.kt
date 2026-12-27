@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Everything the app shows. [fromCache] means the phone was offline and this is its last saved copy. */
 data class IpoFeed(val ipos: List<Ipo>, val updatedAt: LocalDateTime, val fromCache: Boolean = false)
@@ -26,6 +27,11 @@ data class Ipo(
     val lists: LocalDate,
     val timesSubscribed: Double? = null,
     val gmp: Gmp? = null,
+    /** In crore rupees. */
+    val issueSize: Double? = null,
+    val listingPrice: Double? = null,
+    val nse: String? = null,
+    val bse: String? = null,
 )
 
 /** Grey market premium. Not an official price, so it always carries its sources. */
@@ -39,12 +45,13 @@ data class GmpSource(val url: String, val rupees: Double, val seenAt: LocalDateT
     val site: String get() = runCatching { URI(url).host.removePrefix("www.") }.getOrDefault(url)
 }
 
-enum class Stage(val label: String) { Open("Open"), Upcoming("Upcoming"), Closed("Closed") }
+enum class Stage(val label: String) { Open("Open"), Upcoming("Upcoming"), Closed("Closed"), Listed("Listed") }
 
 fun Ipo.stage(today: LocalDate) = when {
     today < opens -> Stage.Upcoming
     today <= closes -> Stage.Open
-    else -> Stage.Closed
+    today <= lists && listingPrice == null -> Stage.Closed
+    else -> Stage.Listed
 }
 
 /** The one thing that matters next, such as "Closes tomorrow". */
@@ -52,7 +59,7 @@ fun Ipo.nextStep(today: LocalDate): String = when {
     today < opens -> "Opens ${inDays(today, opens)}"
     today <= closes -> "Closes ${inDays(today, closes)}"
     today <= allotment -> "Allotment ${inDays(today, allotment)}"
-    today <= lists -> "Lists ${inDays(today, lists)}"
+    stage(today) != Stage.Listed -> "Lists ${inDays(today, lists)}"
     else -> "Listed on ${lists.short()}"
 }
 
@@ -61,6 +68,11 @@ val Ipo.priceBand get() = if (priceLow == priceHigh) rupees(priceHigh) else "${r
 val Ipo.lot get() = "$minLots × ${grouped(lotSize)} shares"
 val Ipo.minInvestment get() = priceHigh * lotSize * minLots
 fun Ipo.gmpPercent(gmp: Gmp) = (gmp.rupees * 100.0 / priceHigh).roundToInt()
+/** How far the first price was above or below the IPO price. */
+fun Ipo.listingPercent(price: Double) = ((price - priceHigh) * 100.0 / priceHigh).roundToInt()
+
+/** The stock exchanges' own pages about this IPO. */
+val Ipo.officialPages get() = listOfNotNull(nse?.let { "NSE" to it }, bse?.let { "BSE" to it })
 
 /** Data older than a day must not look current. */
 fun LocalDateTime.isOld(now: LocalDateTime) = ChronoUnit.HOURS.between(this, now) >= 24
@@ -85,11 +97,17 @@ fun LocalDateTime.ago(now: LocalDateTime): String =
 
 fun rupees(n: Int) = (if (n < 0) "−" else "") + "₹" + grouped(abs(n))
 
+/** Paise only when there are any: ₹810 or ₹129.80. */
+fun rupees(n: Double): String {
+    val paise = (abs(n) * 100).roundToLong()
+    val rest = (paise % 100).toInt()
+    return "₹" + grouped((paise / 100).toInt()) + if (rest == 0) "" else ".%02d".format(Locale.ENGLISH, rest)
+}
+
 /** GMP exactly as the website shows it: +₹264 or +₹14.25. */
 fun signedRupees(n: Double): String {
-    val paise = (abs(n) * 100).roundToInt()
-    val sign = if (paise == 0) "" else if (n > 0) "+" else "−"
-    return sign + "₹" + grouped(paise / 100) + if (paise % 100 == 0) "" else ".%02d".format(Locale.ENGLISH, paise % 100)
+    val amount = rupees(n)
+    return (if (amount == "₹0") "" else if (n > 0) "+" else "−") + amount
 }
 fun signedPercent(n: Int) = (if (n > 0) "+" else if (n < 0) "−" else "") + "${abs(n)}%"
 

@@ -24,17 +24,21 @@ import androidx.compose.ui.unit.dp
 import dev.pages.babaipo.R
 import dev.pages.babaipo.data.Gmp
 import dev.pages.babaipo.data.Ipo
+import dev.pages.babaipo.data.Stage
 import dev.pages.babaipo.data.ago
 import dev.pages.babaipo.data.gmpPercent
 import dev.pages.babaipo.data.isOld
+import dev.pages.babaipo.data.listingPercent
 import dev.pages.babaipo.data.lot
 import dev.pages.babaipo.data.minInvestment
 import dev.pages.babaipo.data.nextStep
+import dev.pages.babaipo.data.officialPages
 import dev.pages.babaipo.data.priceBand
 import dev.pages.babaipo.data.rupees
 import dev.pages.babaipo.data.short
 import dev.pages.babaipo.data.signedPercent
 import dev.pages.babaipo.data.signedRupees
+import dev.pages.babaipo.data.stage
 import java.time.LocalDateTime
 
 @Composable
@@ -72,7 +76,7 @@ private fun Details(
     onNotifications: () -> Unit,
 ) {
     val today = now.toLocalDate()
-    val beforeListing = today <= ipo.lists
+    val beforeListing = ipo.stage(today) != Stage.Listed
     Text(
         // SME IPOs work differently and cost far more to enter, so only they get a label.
         ipo.nextStep(today) + if (ipo.board == "SME") " · SME" else "",
@@ -90,6 +94,10 @@ private fun Details(
         if (following && !notificationsOn) NotificationsOff(onNotifications)
     }
 
+    if (!beforeListing && ipo.listingPrice != null) {
+        SectionTitle("Listed at")
+        Card { ListingPrice(ipo, ipo.listingPrice) }
+    }
     val gmp = ipo.gmp
     if (gmp != null) {
         SectionTitle("GMP")
@@ -114,6 +122,7 @@ private fun Details(
             if (canStillApply) "Minimum investment" to rupees(ipo.minInvestment) else null,
             "Price per share" to ipo.priceBand,
             "Lot" to ipo.lot,
+            ipo.issueSize?.let { "Issue size" to "${rupees(it)} crore" },
             ipo.timesSubscribed?.let { "Subscribed" to "$it times" },
         ).toTypedArray(),
         strong = if (canStillApply) 0 else -1,
@@ -121,11 +130,32 @@ private fun Details(
 
     // Finished dates no longer help, so only what is still to come is listed.
     val dates = listOf("Opens" to ipo.opens, "Closes" to ipo.closes, "Allotment" to ipo.allotment, "Lists" to ipo.lists)
-        .filter { it.second >= today }
+        .filter { beforeListing && it.second >= today }
     if (dates.isNotEmpty()) {
         SectionTitle("Dates")
         Facts(*dates.map { it.first to it.second.short() }.toTypedArray(), strong = 0)
     }
+
+    if (ipo.officialPages.isNotEmpty()) {
+        SectionTitle("Official pages")
+        Card {
+            ipo.officialPages.forEachIndexed { i, (name, url) ->
+                if (i > 0) Line()
+                LinkRow(name, url, MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListingPrice(ipo: Ipo, price: Double) = Row(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+    Text(rupees(price), Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall)
+    Text(
+        signedPercent(ipo.listingPercent(price)),
+        Modifier.alignByBaseline(),
+        style = MaterialTheme.typography.bodyLarge,
+        color = amountColor(price - ipo.priceHigh),
+    )
 }
 
 /** Tap the number to see its sources, the same as on the list. */

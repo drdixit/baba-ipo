@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,9 +61,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.pages.babaipo.R
@@ -261,29 +264,13 @@ fun ExpandArrow(open: Boolean) {
 
 /** Where a GMP number came from, set into the card so it reads as part of the row above. */
 @Composable
-fun GmpSources(gmp: Gmp, now: LocalDateTime) {
-    val links = LocalUriHandler.current
+fun GmpSources(gmp: Gmp, now: LocalDateTime, officialPages: List<Pair<String, String>> = emptyList()) {
     Column(
         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth()
             .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         gmp.sources.forEach { source ->
-            Row(
-                Modifier.fillMaxWidth()
-                    // A phone without a browser must not crash the app.
-                    .clickable(onClickLabel = "Open website", role = Role.Button) { runCatching { links.openUri(source.url) } }
-                    .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    source.site,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            LinkRow(source.site, source.url, MaterialTheme.typography.bodyMedium, 14.dp) {
                 Text(
                     source.seenAt.ago(now),
                     style = MaterialTheme.typography.bodySmall,
@@ -292,6 +279,31 @@ fun GmpSources(gmp: Gmp, now: LocalDateTime) {
                 Text(signedRupees(source.rupees), style = MaterialTheme.typography.bodyMedium)
             }
         }
+        officialPages.forEach { (name, url) -> LinkRow(name, url, MaterialTheme.typography.bodyMedium, 14.dp) }
+    }
+}
+
+/** Opens a website. */
+@Composable
+fun LinkRow(text: String, url: String, style: TextStyle, side: Dp = 16.dp, end: @Composable RowScope.() -> Unit = {}) {
+    val links = LocalUriHandler.current
+    Row(
+        Modifier.fillMaxWidth()
+            // A phone without a browser must not crash the app.
+            .clickable(onClickLabel = "Open website", role = Role.Button) { runCatching { links.openUri(url) } }
+            .heightIn(min = 48.dp).padding(horizontal = side, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text,
+            Modifier.weight(1f),
+            style = style,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        end()
     }
 }
 

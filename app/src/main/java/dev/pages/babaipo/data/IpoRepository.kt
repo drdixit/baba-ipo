@@ -40,6 +40,10 @@ private fun parseIpo(m: Map<String, Any?>, zone: ZoneId) = Ipo(
     allotment = m.day("allotment"),
     lists = m.day("lists"),
     timesSubscribed = (m["timesSubscribed"] as Number?)?.toDouble(),
+    issueSize = (m["issueSize"] as Number?)?.toDouble(),
+    listingPrice = (m["listingPrice"] as Number?)?.toDouble(),
+    nse = m["nse"] as String?,
+    bse = m["bse"] as String?,
     gmp = (m["gmp"] as Map<*, *>?)?.let {
         val gmp = it.keyed()
         Gmp(

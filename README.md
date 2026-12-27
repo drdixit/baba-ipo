@@ -4,8 +4,8 @@
 
 A simple Android app for following Indian IPOs. It reads the IPO list from Firebase.
 
-- **IPO list:** Open, Upcoming and Closed. Tap a GMP number to see the websites it came from.
-- **IPO details:** GMP and its sources, minimum investment, price and the dates still to come.
+- **IPO list:** Open, Upcoming, Closed and Listed. Tap a GMP number to see the websites it came from, and tap a website to open its page about that IPO.
+- **IPO details:** GMP and its sources, minimum investment, price, the dates still to come, the listing price, and the NSE and BSE pages.
 - **Light and dark:** a switch at the top. The app remembers the choice, and follows the phone until one is made.
 - **Reminders:** a notification 3 days before an IPO opens or lists, and 1 day before it closes.
 - **Updates:** the app updates itself from GitHub releases.
