@@ -10,7 +10,7 @@ When you send a link, always use the page about that one IPO, never a list of IP
   Its data is on the same address, after opening the page once for its cookies: `/api/all-upcoming-issues?category=ipo`, `/api/ipo-current-issue`, `/api/public-past-issues` (closed ones, with listing dates) and `/api/ipo-detail?symbol=SYMBOL&series=EQ` (or `SME`). For SME IPOs it shows a subscription of 0: do not send that.
   Link to save as `nse`: `https://www.nseindia.in/market-data/issue-information?symbol=SYMBOL&series=EQ&type=Active` (or `series=SME`)
 - **BSE** https://www.bseindia.com/publicissue.html
-  Needs a real browser. A plain request returns an empty page or "Access Denied". From a page on bseindia.com, `https://api.bseindia.com/BseIndiaAPI/api/HomePage_Issues_BBS_Landing_ng/w?flag=1&scrip_Name=&end_dt=&IR_FLAG=&Start_DT=` gives the open and coming IPOs, and `flag=2` the closed ones.
+  Needs a real browser. A plain request returns an empty page or "Access Denied". From a page on bseindia.com, `https://api.bseindia.com/BseIndiaAPI/api/HomePage_Issues_BBS_Landing_ng/w?flag=1&scrip_Name=&end_dt=&IR_FLAG=&Start_DT=` gives the open and coming IPOs, and `flag=2` the closed ones. Without a filter `flag=2` stops at 50 rows, so ask twice, with `IR_FLAG=IPO` and `IR_FLAG=FPO`.
   Link to save as `bse`: `https://www.bseindia.com/markets/publicIssues/DisplayIPO?id=ID&type=IPO&idtype=1&status=F&IPONo=NUMBER&startdt=DD%2FMM%2FYYYY`. Closed ones use `idtype=2&status=H`, and `type` is `FPO` for some. This page also shows the lot size.
 
 ## GMP, and allotment, listing dates and listing price
