@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Everyone can read the IPO list. Nobody can write from an app or a browser.
+    match /app/feed {
+      allow get: if true;
+    }
+  }
+}
