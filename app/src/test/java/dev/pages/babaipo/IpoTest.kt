@@ -33,15 +33,17 @@ class IpoTest {
         assertEquals("₹999", rupees(999))
         assertEquals("₹2,59,200", rupees(ipo.minInvestment))
         assertEquals("₹1,23,45,678", rupees(12345678))
-        assertEquals("−₹4", signedRupees(-4))
-        assertEquals("+₹264", signedRupees(264))
-        assertEquals("₹0", signedRupees(0))
+        assertEquals("−₹4", signedRupees(-4.0))
+        assertEquals("+₹264", signedRupees(264.0))
+        assertEquals("₹0", signedRupees(0.0))
+        assertEquals("+₹14.25", signedRupees(14.25))
+        assertEquals("−₹1,234.05", signedRupees(-1234.05))
         assertEquals("₹102–108", ipo.priceBand)
     }
 
     @Test fun gmpGoesOldAfterADay() {
         val now = LocalDateTime.of(2027, 1, 10, 12, 0)
-        val gmp = Gmp(54, now.minusHours(23), emptyList())
+        val gmp = Gmp(54.0, now.minusHours(23), emptyList())
         assertEquals(50, ipo.gmpPercent(gmp))
         assertFalse(gmp.checkedAt.isOld(now))
         assertTrue(now.minusHours(24).isOld(now))
@@ -62,7 +64,7 @@ class IpoTest {
         val seen = "2027-01-10T06:30:00Z"
         val gmp = mapOf(
             "rupees" to 12L, "checkedAt" to seen,
-            "sources" to listOf(mapOf("url" to "https://example.com/ipo", "rupees" to 12L, "seenAt" to seen)),
+            "sources" to listOf(mapOf("url" to "https://example.com/ipo", "rupees" to 12.5, "seenAt" to seen)),
         )
         val feed = parseFeed(
             mapOf("updatedAt" to seen, "ipos" to listOf(good, good + ("opens" to "soon"), good - "name", good + ("gmp" to gmp) + ("timesSubscribed" to 3L))),
@@ -70,24 +72,25 @@ class IpoTest {
         )
         val noon = LocalDateTime.of(2027, 1, 10, 12, 0)
         assertEquals(noon, feed.updatedAt)
-        assertEquals(listOf(ipo, ipo.copy(timesSubscribed = 3.0, gmp = Gmp(12, noon, listOf(GmpSource("https://example.com/ipo", 12, noon))))), feed.ipos)
+        assertEquals(listOf(ipo, ipo.copy(timesSubscribed = 3.0, gmp = Gmp(12.0, noon, listOf(GmpSource("https://example.com/ipo", 12.5, noon))))), feed.ipos)
     }
 
-    @Test fun remindersComeOnceWithinThreeDays() {
+    @Test fun remindersComeOnceAndInTime() {
         val follow = AlertChoices(followed = setOf("x"))
         fun due(today: LocalDate, choices: AlertChoices = follow, sent: Set<String> = emptySet()) = dueReminders(listOf(ipo), choices, sent, today)
 
         assertTrue(due(d.minusDays(4)).isEmpty())
         assertEquals("Opens in 3 days", due(d.minusDays(3)).single().text)
+        assertEquals("Opens tomorrow", due(d.minusDays(1)).single().text)
+        assertEquals("Closes tomorrow", due(d.plusDays(1)).single().text)
         // Late follow: both dates are close, but it is still one notification.
-        val late = due(d.minusDays(1)).single()
-        assertEquals("Opens tomorrow. Closes in 3 days", late.text)
-        assertTrue(due(d.minusDays(1), sent = late.keys).isEmpty())
-        assertEquals("Lists in 3 days", due(d.plusDays(2), sent = late.keys).single().text)
+        val late = due(d.plusDays(2)).single()
+        assertEquals("Closes today. Lists in 3 days", late.text)
+        assertTrue(due(d.plusDays(2), sent = late.keys).isEmpty())
         assertTrue(due(d.plusDays(6)).isEmpty())
         assertTrue(due(d, AlertChoices()).isEmpty())
-        assertEquals("Closes in 2 days", due(d, follow.copy(reminders = setOf(Reminder.Closes))).single().text)
-        assertEquals(setOf("x|Closes|2027-01-12"), late.keys.withoutPast(d.plusDays(1)))
+        assertTrue(due(d, follow.copy(reminders = setOf(Reminder.Closes))).isEmpty())
+        assertEquals(setOf("x|Lists|2027-01-15"), late.keys.withoutPast(d.plusDays(3)))
     }
 
     @Test fun onlyARealNewerReleaseIsAnUpdate() {
@@ -102,7 +105,7 @@ class IpoTest {
 
     @Test fun sourceShowsSiteName() {
         val at = LocalDateTime.of(2027, 1, 10, 12, 0)
-        assertEquals("example.com", GmpSource("https://www.example.com/ipo", 1, at).site)
-        assertEquals("not a url", GmpSource("not a url", 1, at).site)
+        assertEquals("example.com", GmpSource("https://www.example.com/ipo", 1.0, at).site)
+        assertEquals("not a url", GmpSource("not a url", 1.0, at).site)
     }
 }

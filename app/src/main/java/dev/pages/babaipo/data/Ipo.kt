@@ -30,12 +30,12 @@ data class Ipo(
 
 /** Grey market premium. Not an official price, so it always carries its sources. */
 data class Gmp(
-    val rupees: Int,
+    val rupees: Double,
     val checkedAt: LocalDateTime,
     val sources: List<GmpSource>,
 )
 
-data class GmpSource(val url: String, val rupees: Int, val seenAt: LocalDateTime) {
+data class GmpSource(val url: String, val rupees: Double, val seenAt: LocalDateTime) {
     val site: String get() = runCatching { URI(url).host.removePrefix("www.") }.getOrDefault(url)
 }
 
@@ -82,7 +82,13 @@ fun LocalDateTime.ago(now: LocalDateTime): String =
     }
 
 fun rupees(n: Int) = (if (n < 0) "−" else "") + "₹" + grouped(abs(n))
-fun signedRupees(n: Int) = (if (n > 0) "+" else "") + rupees(n)
+
+/** GMP exactly as the website shows it: +₹264 or +₹14.25. */
+fun signedRupees(n: Double): String {
+    val paise = (abs(n) * 100).roundToInt()
+    val sign = if (paise == 0) "" else if (n > 0) "+" else "−"
+    return sign + "₹" + grouped(paise / 100) + if (paise % 100 == 0) "" else ".%02d".format(Locale.ENGLISH, paise % 100)
+}
 fun signedPercent(n: Int) = (if (n > 0) "+" else if (n < 0) "−" else "") + "${abs(n)}%"
 
 /** Indian digit grouping: 1,29,360. */

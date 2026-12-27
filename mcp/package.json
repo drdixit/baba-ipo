@@ -1,0 +1,22 @@
+{
+  "name": "baba-ipo-mcp",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.ts",
+    "test": "tsc && node --test",
+    "test:db": "firebase emulators:exec --only firestore --project demo-baba-ipo \"node --test db.test.ts\""
+  },
+  "dependencies": {
+    "@google-cloud/firestore": "^9.4.1",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}

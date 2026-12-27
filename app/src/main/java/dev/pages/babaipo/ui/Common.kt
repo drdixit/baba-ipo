@@ -229,7 +229,7 @@ fun Fact(label: String, value: String, strong: Boolean = false) {
 }
 
 @Composable
-fun amountColor(amount: Int): Color = when {
+fun amountColor(amount: Double): Color = when {
     amount > 0 -> extraColors.gain
     amount < 0 -> extraColors.loss
     else -> MaterialTheme.colorScheme.onSurface

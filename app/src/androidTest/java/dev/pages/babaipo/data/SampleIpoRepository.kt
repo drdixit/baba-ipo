@@ -11,10 +11,10 @@ class SampleIpoRepository(private val clock: () -> LocalDateTime = LocalDateTime
         fun gmp(value: Int, vararg others: Int, daysOld: Long = 0): Gmp {
             val seen = now.minusDays(daysOld)
             return Gmp(
-                rupees = value,
+                rupees = value.toDouble(),
                 checkedAt = seen,
                 sources = (listOf(value) + others.toList()).mapIndexed { i, v ->
-                    GmpSource("https://example.${listOf("com", "org", "net")[i]}/ipo-gmp", v, seen.minusMinutes(20L * i))
+                    GmpSource("https://example.${listOf("com", "org", "net")[i]}/ipo-gmp", v.toDouble(), seen.minusMinutes(20L * i))
                 },
             )
         }

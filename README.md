@@ -7,7 +7,7 @@ A simple Android app for following Indian IPOs. It reads the IPO list from Fireb
 - **IPO list:** Open, Upcoming and Closed. Tap a GMP number to see the websites it came from.
 - **IPO details:** GMP and its sources, minimum investment, price and the dates still to come.
 - **Light and dark:** a switch at the top. The app remembers the choice, and follows the phone until one is made.
-- **Reminders:** a notification up to 3 days before an IPO opens, closes or lists.
+- **Reminders:** a notification 3 days before an IPO opens or lists, and 1 day before it closes.
 - **Updates:** the app updates itself from GitHub releases.
 
 GMP (grey market premium) is not an official price and can be wrong.
@@ -16,11 +16,28 @@ GMP (grey market premium) is not an official price and can be wrong.
 
 T3 scheduled task → MCP → database → this app (read-only)
 
-The app reads one Firestore document, `app/feed`. `parseFeed` in `IpoRepository.kt` shows its format. The scheduled task and MCP server are not built yet.
+The app reads one Firestore document, `app/feed`. `parseFeed` in `IpoRepository.kt` shows its format. The scheduled task is not built yet.
 
 `firestore.rules` lets anyone read that document and nobody write it.
 
 To build your own copy, add an Android app named `dev.pages.babaipo` to your Firebase project and put its `google-services.json` in `app/`. Git ignores that file. Without it the app builds but cannot load IPOs.
+
+## MCP server
+
+`mcp/` is a small TypeScript server that lets an AI save IPOs. It needs Node.js 24.
+
+- `get_ipos` shows what is saved, `save_ipos` adds or updates, `get_history` shows every change with its time and website.
+- It refuses broken data, such as a closing date before the opening date or a GMP without a link. It cannot delete.
+- `mcp/websites.md` lists the websites to read and the rules for reading them.
+
+```
+cd mcp
+npm install
+npm test
+npm run test:db
+```
+
+Start it with `node mcp/server.ts`. `GOOGLE_APPLICATION_CREDENTIALS` must name a Firebase key file, kept outside this folder.
 
 ## Run
 

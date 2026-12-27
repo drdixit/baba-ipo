@@ -43,9 +43,9 @@ private fun parseIpo(m: Map<String, Any?>, zone: ZoneId) = Ipo(
     gmp = (m["gmp"] as Map<*, *>?)?.let {
         val gmp = it.keyed()
         Gmp(
-            rupees = gmp.int("rupees"),
+            rupees = gmp.decimal("rupees"),
             checkedAt = gmp.time("checkedAt", zone),
-            sources = gmp.maps("sources").map { s -> GmpSource(s.text("url"), s.int("rupees"), s.time("seenAt", zone)) },
+            sources = gmp.maps("sources").map { s -> GmpSource(s.text("url"), s.decimal("rupees"), s.time("seenAt", zone)) },
         )
     },
 )
@@ -54,5 +54,6 @@ private fun Map<*, *>.keyed() = entries.associate { (k, v) -> k.toString() to v 
 private fun Map<String, Any?>.maps(key: String) = (this[key] as List<*>).map { (it as Map<*, *>).keyed() }
 private fun Map<String, Any?>.text(key: String) = this[key] as String
 private fun Map<String, Any?>.int(key: String) = (this[key] as Number).toInt()
+private fun Map<String, Any?>.decimal(key: String) = (this[key] as Number).toDouble()
 private fun Map<String, Any?>.day(key: String) = LocalDate.parse(text(key))
 private fun Map<String, Any?>.time(key: String, zone: ZoneId) = LocalDateTime.ofInstant(Instant.parse(text(key)), zone)

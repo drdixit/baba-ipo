@@ -2,12 +2,11 @@ package dev.pages.babaipo.data
 
 import java.time.LocalDate
 
-const val REMIND_DAYS = 3L
-
-enum class Reminder(val label: String) {
-    Opens("Opens"),
-    Closes("Closes"),
-    Lists("Lists"),
+/** Most IPOs are open for only 3 days, so the closing reminder comes 1 day before. */
+enum class Reminder(val label: String, val days: Long) {
+    Opens("Opens", 3),
+    Closes("Closes", 1),
+    Lists("Lists", 3),
 }
 
 data class AlertChoices(val followed: Set<String> = emptySet(), val reminders: Set<Reminder> = Reminder.entries.toSet())
@@ -15,11 +14,11 @@ data class AlertChoices(val followed: Set<String> = emptySet(), val reminders: S
 /** One notification. [keys] are remembered so the same reminder is never sent twice. */
 data class DueReminder(val ipo: Ipo, val text: String, val keys: Set<String>)
 
-/** Anything within the next 3 days still counts, so a late follow or a phone that was off gets its reminder. */
+/** Any date closer than its reminder still counts, so a late follow or a phone that was off gets its reminder. */
 fun dueReminders(ipos: List<Ipo>, choices: AlertChoices, sent: Set<String>, today: LocalDate): List<DueReminder> =
     ipos.filter { it.id in choices.followed }.mapNotNull { ipo ->
         val due = Reminder.entries.filter { it in choices.reminders }.map { it to ipo.date(it) }
-            .filter { (_, date) -> date in today..today.plusDays(REMIND_DAYS) }
+            .filter { (reminder, date) -> date in today..today.plusDays(reminder.days) }
             .map { (reminder, date) -> Triple("${ipo.id}|${reminder.name}|$date", reminder, date) }
             .filter { (key) -> key !in sent }
         if (due.isEmpty()) null

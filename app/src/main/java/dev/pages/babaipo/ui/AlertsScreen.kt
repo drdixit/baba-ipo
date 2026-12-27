@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.pages.babaipo.data.AlertChoices
 import dev.pages.babaipo.data.Ipo
-import dev.pages.babaipo.data.REMIND_DAYS
 import dev.pages.babaipo.data.Reminder
 import dev.pages.babaipo.data.nextStep
 import java.time.LocalDate
@@ -35,7 +34,7 @@ fun AlertsScreen(
 ) = SubPage("Alerts", onBack) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    SectionTitle("Remind me $REMIND_DAYS days before an IPO")
+    SectionTitle("Remind me")
     Card {
         Reminder.entries.forEachIndexed { i, reminder ->
             val on = reminder in choices.reminders
@@ -46,7 +45,8 @@ fun AlertsScreen(
                     .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(reminder.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                val days = if (reminder.days == 1L) "1 day" else "${reminder.days} days"
+                Text("$days before it ${reminder.label.lowercase()}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 AppleSwitch(on)
             }
         }
