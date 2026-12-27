@@ -10,13 +10,13 @@ import org.junit.Test
 
 class IpoTest {
     private val d = LocalDate.of(2027, 1, 10)
-    private val ipo = Ipo("x", "X", "SME", 102, 108, 1200, 2, 42, d, d.plusDays(2), d.plusDays(3), d.plusDays(5))
+    private val ipo = Ipo("x", "X", "SME", 102, 108, 1200, 2, d, d.plusDays(2), d.plusDays(3), d.plusDays(5))
 
     @Test fun stageIncludesFirstAndLastDay() {
         assertEquals(Stage.Upcoming, ipo.stage(d.minusDays(1)))
         assertEquals(Stage.Open, ipo.stage(d))
         assertEquals(Stage.Open, ipo.stage(d.plusDays(2)))
-        assertEquals(Stage.Past, ipo.stage(d.plusDays(3)))
+        assertEquals(Stage.Closed, ipo.stage(d.plusDays(3)))
     }
 
     @Test fun nextStepFollowsTheIpo() {
@@ -42,8 +42,15 @@ class IpoTest {
         val now = LocalDateTime.of(2027, 1, 10, 12, 0)
         val gmp = Gmp(54, now.minusHours(23), emptyList())
         assertEquals(50, ipo.gmpPercent(gmp))
-        assertFalse(gmp.isOld(now))
-        assertTrue(gmp.copy(checkedAt = now.minusHours(24)).isOld(now))
+        assertFalse(gmp.checkedAt.isOld(now))
+        assertTrue(now.minusHours(24).isOld(now))
+    }
+
+    @Test fun timeAgoNeverGoesNegative() {
+        val midnight = LocalDateTime.of(2027, 1, 11, 0, 0)
+        assertEquals("12:00 AM", midnight.ago(midnight.minusMinutes(1)))
+        assertEquals("yesterday, 12:00 AM", midnight.ago(midnight.plusDays(1)))
+        assertEquals("2 days ago", midnight.ago(midnight.plusDays(2)))
     }
 
     @Test fun sourceShowsSiteName() {

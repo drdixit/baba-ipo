@@ -1,5 +1,7 @@
 package com.babaipo.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.FocusInteraction
@@ -12,7 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -31,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.babaipo.app.R
 import kotlinx.coroutines.launch
 
-// background = page, surface = card, surfaceContainer = fill inside a card,
+// background = page, surface = card, surfaceContainer = panel inside a card,
 // primary = tappable text, primaryContainer = filled button.
 private val Light = lightColorScheme(
     primary = Color(0xFF0A69D8), onPrimary = Color.White,
@@ -116,15 +118,18 @@ private object Highlight : IndicationNodeFactory {
 }
 
 private class HighlightNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
-    private var active by mutableIntStateOf(0)
+    private val press = Animatable(0f)
+    private var focused by mutableStateOf(false)
 
     override fun onAttach() {
-        active = 0
         coroutineScope.launch {
             source.interactions.collect {
                 when (it) {
-                    is PressInteraction.Press, is FocusInteraction.Focus -> active++
-                    is PressInteraction.Release, is PressInteraction.Cancel, is FocusInteraction.Unfocus -> active--
+                    is PressInteraction.Press -> launch { press.snapTo(1f) }
+                    // Fading out keeps even a very quick tap visible.
+                    is PressInteraction.Release, is PressInteraction.Cancel -> launch { press.animateTo(0f, tween(250)) }
+                    is FocusInteraction.Focus -> focused = true
+                    is FocusInteraction.Unfocus -> focused = false
                 }
             }
         }
@@ -132,7 +137,8 @@ private class HighlightNode(private val source: InteractionSource) : Modifier.No
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (active > 0) drawRect(Color.Gray.copy(alpha = 0.18f))
+        val strength = if (focused) 1f else press.value
+        if (strength > 0f) drawRect(Color.Gray.copy(alpha = 0.18f * strength))
     }
 }
 

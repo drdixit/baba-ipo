@@ -14,19 +14,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
 
 data class FeedState(val feed: IpoFeed? = null, val loading: Boolean = false, val failed: Boolean = false)
 
 enum class Reminder(val label: String) {
-    Opens("An IPO opens"),
-    Closes("An IPO closes"),
-    Lists("Shares list"),
+    Opens("Opens"),
+    Closes("Closes"),
+    Lists("Lists"),
 }
 
 data class AlertChoices(val followed: Set<String> = emptySet(), val reminders: Set<Reminder> = Reminder.entries.toSet())
 
-class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val repository: IpoRepository = SampleIpoRepository()
+class AppViewModel @JvmOverloads constructor(
+    app: Application,
+    private val repository: IpoRepository = SampleIpoRepository(),
+) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("alerts", Context.MODE_PRIVATE)
 
     private val _feed = MutableStateFlow(FeedState())
@@ -44,6 +47,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _dark = MutableStateFlow(if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null)
     val dark = _dark.asStateFlow()
 
+    private var lastTry = LocalDateTime.MIN
+
     init { refresh() }
 
     fun setDark(on: Boolean) {
@@ -58,7 +63,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         if (_feed.value.loading) return
-        _feed.update { it.copy(loading = true, failed = false) }
+        lastTry = LocalDateTime.now()
+        // Old data keeps its "No connection" label until a refresh really works.
+        _feed.update { it.copy(loading = true, failed = it.failed && it.feed != null) }
         viewModelScope.launch {
             try {
                 _feed.value = FeedState(repository.load())
@@ -68,6 +75,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _feed.update { it.copy(loading = false, failed = true) }
             }
         }
+    }
+
+    /** Called often while the app is on screen. Loads at most every 15 minutes, even when loading fails. */
+    fun refreshIfStale(now: LocalDateTime) {
+        if (lastTry.plusMinutes(15) < now) refresh()
     }
 
     fun setFollowed(id: String, on: Boolean) {

@@ -1,13 +1,13 @@
 # Baba IPO
 
-A simple Android app for following Indian IPOs. **This version is the UI only and shows made-up sample data.**
+A simple Android app for following Indian IPOs. **This version is the UI only. The companies in it are placeholders.**
 
-- **IPO list:** Open, Upcoming and Past. Tap a GMP number to see the websites it came from.
-- **IPO details:** minimum investment, GMP, dates and issue size.
+- **IPO list:** Open, Upcoming and Closed. Tap a GMP number to see the websites it came from.
+- **IPO details:** GMP and its sources, minimum investment, price and the dates still to come.
 - **Light and dark:** a switch at the top. The app remembers the choice, and follows the phone until one is made.
 - **Alerts:** choose IPOs and 3-day reminders. Choices are saved, but no notifications are sent yet.
 
-GMP (grey market premium) is unofficial and unverified.
+GMP (grey market premium) is not an official price and can be wrong.
 
 ## Planned data flow
 

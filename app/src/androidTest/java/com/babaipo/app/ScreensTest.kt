@@ -8,9 +8,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.babaipo.app.data.IpoFeed
 import com.babaipo.app.data.SampleIpoRepository
+import com.babaipo.app.ui.AlertsScreen
 import com.babaipo.app.ui.BabaIpoTheme
+import com.babaipo.app.ui.DetailScreen
 import com.babaipo.app.ui.ListScreen
 import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
@@ -35,7 +38,7 @@ class ScreensTest {
     @Test fun tappingGmpShowsSourcesWithoutLeavingTheList() {
         show(FeedState(feed))
         compose.onNodeWithText("example.com").assertDoesNotExist()
-        compose.onNodeWithText("+₹264").performClick()
+        compose.onNodeWithText("+₹264", useUnmergedTree = true).performClick()
         compose.onNodeWithText("example.com").assertIsDisplayed()
         assertEquals("", opened)
         compose.onNodeWithText("Example Labtech").performClick()
@@ -59,6 +62,43 @@ class ScreensTest {
         show(FeedState(feed, failed = true))
         compose.onNodeWithText("No connection. Showing data from 12:00 PM").assertIsDisplayed()
         compose.onNodeWithText("Example Labtech").assertIsDisplayed()
+    }
+
+    @Test fun wholeRowOpensDetailsWhenThereIsNoGmp() {
+        show(FeedState(feed))
+        compose.onNodeWithText("No GMP yet").performClick()
+        assertEquals("foods", opened)
+    }
+
+    @Test fun oldFeedSaysWhenItWasUpdated() {
+        show(FeedState(feed.copy(updatedAt = now.minusDays(2))))
+        compose.onNodeWithText("Updated 2 days ago").assertIsDisplayed()
+    }
+
+    @Test fun detailShowsSourcesOnTapAndOnlyDatesStillToCome() {
+        compose.setContent {
+            BabaIpoTheme(false) {
+                DetailScreen(feed.ipos.first { it.id == "labtech" }, true, false, {}, true, {}, {}, now)
+            }
+        }
+        compose.onNodeWithText("Reminder on").assertIsDisplayed()
+        compose.onNodeWithText("Opens").assertDoesNotExist()
+        compose.onNodeWithText("Closes").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("example.com").assertDoesNotExist()
+        compose.onNodeWithText("+₹264").performScrollTo().performClick()
+        compose.onNodeWithText("example.com").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun removedIpoSaysNotFoundInsteadOfLoading() {
+        compose.setContent { BabaIpoTheme(false) { DetailScreen(null, true, false, {}, false, {}, {}, now) } }
+        compose.onNodeWithText("IPO not found").assertIsDisplayed()
+    }
+
+    @Test fun failedAlertsDoNotSayNone() {
+        compose.setContent {
+            BabaIpoTheme(false) { AlertsScreen(null, true, AlertChoices(setOf("labtech")), { _, _ -> }, {}, {}, now.toLocalDate()) }
+        }
+        compose.onNodeWithText("Couldn't load your reminders. Check your internet.").assertIsDisplayed()
     }
 
     @Test fun switchTurnsDarkModeOnAndOff() {

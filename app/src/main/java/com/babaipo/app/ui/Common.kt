@@ -1,7 +1,16 @@
 package com.babaipo.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -53,11 +63,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.babaipo.app.R
 import com.babaipo.app.data.Gmp
 import com.babaipo.app.data.ago
-import com.babaipo.app.data.rupees
+import com.babaipo.app.data.signedRupees
 import java.time.LocalDateTime
 
 val CardRadius = 20.dp
@@ -85,7 +96,7 @@ fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.
         Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp).navigationBarsPadding(),
     ) {
-        Text(title, Modifier.padding(horizontal = 4.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
         content()
     }
 }
@@ -118,10 +129,10 @@ fun MainButton(text: String, icon: Int, filled: Boolean, modifier: Modifier = Mo
 
 /** The switch itself. The row or button around it handles the tap. */
 @Composable
-fun AppleSwitch(on: Boolean, modifier: Modifier = Modifier, icon: Int? = null) {
+fun AppleSwitch(on: Boolean, onColor: Color = extraColors.switchOn, icon: Int? = null) {
     val x by animateDpAsState(if (on) 20.dp else 0.dp, label = "thumb")
-    val track by animateColorAsState(if (on) extraColors.switchOn else extraColors.switchOff, label = "track")
-    Box(modifier.size(51.dp, 31.dp).background(track, CircleShape).padding(2.dp)) {
+    val track by animateColorAsState(if (on) onColor else extraColors.switchOff, label = "track")
+    Box(Modifier.size(51.dp, 31.dp).background(track, CircleShape).padding(2.dp)) {
         Box(
             Modifier.offset(x = x).shadow(2.dp, CircleShape).background(Color.White, CircleShape).size(27.dp),
             Alignment.Center,
@@ -224,35 +235,61 @@ fun amountColor(amount: Int): Color = when {
     else -> MaterialTheme.colorScheme.onSurface
 }
 
-/** Where a GMP number came from. Tapping a row opens that page. */
+/** Content unrolls downward from the row above it, which stays still. */
+@Composable
+fun Expandable(open: Boolean, content: @Composable () -> Unit) {
+    val size = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntSize.VisibilityThreshold)
+    val fade = spring<Float>(stiffness = Spring.StiffnessMediumLow)
+    AnimatedVisibility(
+        open,
+        enter = expandVertically(size, expandFrom = Alignment.Top) + fadeIn(fade),
+        exit = shrinkVertically(size, shrinkTowards = Alignment.Top) + fadeOut(fade),
+    ) { content() }
+}
+
+/** The arrow that turns together with an [Expandable]. */
+@Composable
+fun ExpandArrow(open: Boolean) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "arrow")
+    Icon(
+        painterResource(R.drawable.ic_expand),
+        null,
+        Modifier.size(20.dp).rotate(turn),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Where a GMP number came from, set into the card so it reads as part of the row above. */
 @Composable
 fun GmpSources(gmp: Gmp, now: LocalDateTime) {
     val links = LocalUriHandler.current
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column {
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+    ) {
         gmp.sources.forEach { source ->
-            Line()
             Row(
                 Modifier.fillMaxWidth()
                     // A phone without a browser must not crash the app.
                     .clickable(onClickLabel = "Open website", role = Role.Button) { runCatching { links.openUri(source.url) } }
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        source.site,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text("Seen ${source.seenAt.ago(now)}", style = MaterialTheme.typography.bodySmall, color = muted)
-                }
-                Text(rupees(source.rupees), style = MaterialTheme.typography.bodyMedium)
-                Icon(painterResource(R.drawable.ic_open), null, Modifier.size(16.dp), tint = muted)
+                Text(
+                    source.site,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    source.seenAt.ago(now),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(signedRupees(source.rupees), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

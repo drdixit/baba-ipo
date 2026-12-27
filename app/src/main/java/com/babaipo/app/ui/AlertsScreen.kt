@@ -21,16 +21,18 @@ import java.time.LocalDate
 
 @Composable
 fun AlertsScreen(
-    ipos: List<Ipo>,
+    /** Null until the IPO list has loaded. */
+    ipos: List<Ipo>?,
+    failed: Boolean,
     choices: AlertChoices,
     onReminder: (Reminder, Boolean) -> Unit,
     onUnfollow: (String) -> Unit,
     onBack: () -> Unit,
-    today: LocalDate = LocalDate.now(),
+    today: LocalDate,
 ) = SubPage("Alerts", onBack) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    SectionTitle("Remind me 3 days before")
+    SectionTitle("Remind me 3 days before an IPO")
     Card {
         Reminder.entries.forEachIndexed { i, reminder ->
             val on = reminder in choices.reminders
@@ -47,19 +49,23 @@ fun AlertsScreen(
         }
     }
     // Remove this line once notifications are connected.
-    Footnote("Preview: your choices are saved, but alerts are not sent yet.")
+    Footnote("Alerts are not sent yet.")
 
-    SectionTitle("IPOs you follow")
+    SectionTitle("Your reminders")
     Card {
-        if (ipos.isEmpty()) {
+        if (ipos.isNullOrEmpty()) {
             Text(
-                "None yet. Open an IPO and tap Remind me.",
+                when {
+                    ipos != null -> "None yet. Open an IPO and tap Remind me."
+                    failed -> "Couldn't load your reminders. Check your internet."
+                    else -> "Loading"
+                },
                 Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyLarge,
                 color = muted,
             )
         }
-        ipos.forEachIndexed { i, ipo ->
+        ipos?.forEachIndexed { i, ipo ->
             if (i > 0) Line()
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(start = 16.dp, top = 8.dp, bottom = 8.dp)) {
