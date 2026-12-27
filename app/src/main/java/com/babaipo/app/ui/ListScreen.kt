@@ -6,26 +6,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,12 +36,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.babaipo.app.FeedState
 import com.babaipo.app.R
@@ -61,44 +63,42 @@ import java.time.LocalDateTime
 @Composable
 fun ListScreen(
     state: FeedState,
+    dark: Boolean,
+    onDark: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onOpen: (String) -> Unit,
     onAlerts: () -> Unit,
     now: LocalDateTime = LocalDateTime.now(),
 ) {
     var tab by rememberSaveable { mutableStateOf(Stage.Open) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Baba IPO") },
-                actions = {
-                    IconButton(onClick = onAlerts) { Icon(painterResource(R.drawable.ic_bell), "Alerts") }
-                },
-            )
-        },
-    ) { insets ->
-        Column(Modifier.padding(insets).fillMaxSize()) {
-            PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                Stage.entries.forEach { stage ->
-                    Tab(
-                        selected = tab == stage,
-                        onClick = { tab = stage },
-                        text = { Text(stage.label) },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    Page {
+        Column(Modifier.widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Box(
+                    Modifier.clip(CircleShape)
+                        .toggleable(dark, role = Role.Switch, onValueChange = onDark)
+                        .semantics { contentDescription = "Dark mode" }
+                        .size(59.dp, 48.dp),
+                    Alignment.Center,
+                ) { AppleSwitch(dark, icon = if (dark) R.drawable.ic_moon else R.drawable.ic_sun) }
+                RoundButton(R.drawable.ic_bell, "Alerts", onAlerts)
             }
-            val feed = state.feed
-            when {
-                feed != null -> PullToRefreshBox(state.loading, onRefresh, Modifier.fillMaxSize()) {
-                    IpoList(feed, tab, state.failed, now, onOpen)
-                }
-                state.failed -> Message("Couldn't load IPOs", "Check your internet and try again.") {
-                    Button(onClick = onRefresh) { Text("Try again") }
-                }
-                else -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading IPOs" })
-                }
+            SegmentedControl(Stage.entries.map { it.label }, tab.ordinal, { tab = Stage.entries[it] })
+        }
+        val feed = state.feed
+        when {
+            feed != null -> PullToRefreshBox(state.loading, onRefresh, Modifier.weight(1f)) {
+                IpoList(feed, tab, state.failed, now, onOpen)
+            }
+            state.failed -> Message("Couldn't load IPOs", "Check your internet and try again.") {
+                TextAction("Try again", onClick = onRefresh)
+            }
+            else -> Box(Modifier.weight(1f), Alignment.Center) {
+                CircularProgressIndicator(
+                    Modifier.size(28.dp).semantics { contentDescription = "Loading IPOs" },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    strokeWidth = 3.dp,
+                )
             }
         }
     }
@@ -110,40 +110,54 @@ private fun IpoList(feed: IpoFeed, tab: Stage, failed: Boolean, now: LocalDateTi
     val shown = feed.ipos.filter { it.stage(today) == tab }
         .sortedBy { if (tab == Stage.Upcoming) it.opens else it.closes }
         .let { if (tab == Stage.Past) it.reversed() else it }
+    val bottomBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        item {
-            Row(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                val updated = feed.updatedAt.ago(now)
-                Text(
-                    when {
-                        failed -> "No connection. Showing data from $updated"
-                        feed.isSample -> "Sample data"
-                        else -> "Updated $updated"
-                    },
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (shown.any { it.gmp != null }) {
-                    Text(
-                        "Unofficial GMP",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp + bottomBar),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item { ListHeader(feed, failed, showGmp = shown.any { it.gmp != null }, now) }
         if (shown.isEmpty()) {
             item { Message("No ${tab.label.lowercase()} IPOs", "Pull down to check again.") }
         }
-        items(shown, key = { it.id }) { ipo ->
-            IpoRow(ipo, now, onOpen)
-            HorizontalDivider(Modifier.widthIn(max = 640.dp).padding(horizontal = 16.dp))
+        itemsIndexed(shown, key = { _, ipo -> ipo.id }) { i, ipo ->
+            // Rows join into one card: only the first and last have round corners.
+            val top = if (i == 0) CardRadius else 0.dp
+            val bottom = if (i == shown.lastIndex) CardRadius else 0.dp
+            Surface(
+                Modifier.widthIn(max = 608.dp).fillMaxWidth(),
+                RoundedCornerShape(top, top, bottom, bottom),
+                MaterialTheme.colorScheme.surface,
+            ) {
+                Column {
+                    if (i > 0) Line()
+                    IpoRow(ipo, now, onOpen)
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun ListHeader(feed: IpoFeed, failed: Boolean, showGmp: Boolean, now: LocalDateTime) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        val updated = feed.updatedAt.ago(now)
+        Text(
+            when {
+                failed -> "No connection. Showing data from $updated"
+                feed.isSample -> "Sample data"
+                else -> "Updated $updated"
+            },
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+        if (showGmp) Text("Unofficial GMP", style = MaterialTheme.typography.bodySmall, color = muted)
     }
 }
 
@@ -151,44 +165,38 @@ private fun IpoList(feed: IpoFeed, tab: Stage, failed: Boolean, now: LocalDateTi
 private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit) {
     var expanded by rememberSaveable(ipo.id) { mutableStateOf(false) }
     val gmp = ipo.gmp
-    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(
-                Modifier.weight(1f)
-                    .clickable(onClickLabel = "See details") { onOpen(ipo.id) }
-                    .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(ipo.name, style = MaterialTheme.typography.titleMedium)
-                Text(ipo.nextStep(now.toLocalDate()), style = MaterialTheme.typography.bodyMedium)
-                Text(ipo.priceBand, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            when {
-                gmp != null -> GmpToggle(ipo, gmp, now, expanded) { expanded = !expanded }
-                now.toLocalDate() <= ipo.lists -> Text(
-                    "No GMP yet",
-                    Modifier.padding(end = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f)
+                .clickable(onClickLabel = "See details") { onOpen(ipo.id) }
+                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(ipo.name, style = MaterialTheme.typography.titleMedium)
+            Text(ipo.nextStep(now.toLocalDate()), style = MaterialTheme.typography.bodyMedium)
+            Text(ipo.priceBand, style = MaterialTheme.typography.bodyMedium, color = muted)
         }
-        if (gmp != null) {
-            AnimatedVisibility(expanded) {
-                GmpSources(gmp, now, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
-            }
+        when {
+            gmp != null -> GmpToggle(ipo, gmp, now, expanded) { expanded = !expanded }
+            now.toLocalDate() <= ipo.lists ->
+                Text("No GMP yet", Modifier.padding(end = 16.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
+    }
+    if (gmp != null) {
+        AnimatedVisibility(expanded) { GmpSources(gmp, now) }
     }
 }
 
 @Composable
 private fun GmpToggle(ipo: Ipo, gmp: Gmp, now: LocalDateTime, expanded: Boolean, onToggle: () -> Unit) {
     val old = gmp.isOld(now)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
     Row(
         Modifier
             .clickable(onClickLabel = if (expanded) "Hide sources" else "Show sources", role = Role.Button, onClick = onToggle)
-            .heightIn(min = 72.dp)
+            .heightIn(min = 90.dp)
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -197,33 +205,14 @@ private fun GmpToggle(ipo: Ipo, gmp: Gmp, now: LocalDateTime, expanded: Boolean,
             Text(
                 signedRupees(gmp.rupees),
                 style = MaterialTheme.typography.titleMedium,
-                color = if (old) MaterialTheme.colorScheme.onSurfaceVariant else amountColor(gmp.rupees),
+                color = if (old) muted else amountColor(gmp.rupees),
             )
             Text(
                 if (old) gmp.checkedAt.ago(now) else signedPercent(ipo.gmpPercent(gmp)),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = muted,
             )
         }
-        Icon(painterResource(R.drawable.ic_expand), null, Modifier.rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-fun Message(title: String, detail: String, action: @Composable () -> Unit = {}) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 64.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(
-            detail,
-            Modifier.padding(bottom = 8.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        action()
+        Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp).rotate(turn), tint = muted)
     }
 }

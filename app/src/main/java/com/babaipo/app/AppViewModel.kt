@@ -1,7 +1,9 @@
 package com.babaipo.app
 
 import android.app.Application
+import android.app.UiModeManager
 import android.content.Context
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.babaipo.app.data.IpoFeed
@@ -38,7 +40,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
     val alerts = _alerts.asStateFlow()
 
+    /** Null means the user has not chosen yet, so follow the phone. */
+    private val _dark = MutableStateFlow(if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null)
+    val dark = _dark.asStateFlow()
+
     init { refresh() }
+
+    fun setDark(on: Boolean) {
+        _dark.value = on
+        prefs.edit().putBoolean("dark", on).apply()
+        // Lets Android draw the launch screen in the chosen mode too.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getApplication<Application>().getSystemService(UiModeManager::class.java)
+                .setApplicationNightMode(if (on) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO)
+        }
+    }
 
     fun refresh() {
         if (_feed.value.loading) return

@@ -1,7 +1,11 @@
 package com.babaipo.app
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.babaipo.app.data.IpoFeed
@@ -21,9 +25,11 @@ class ScreensTest {
     private val feed = runBlocking { SampleIpoRepository { now }.load() }
     private var refreshed = 0
     private var opened = ""
+    private val dark = mutableStateOf(false)
 
     private fun show(state: FeedState) = compose.setContent {
-        BabaIpoTheme { ListScreen(state, { refreshed++ }, { opened = it }, {}, now) }
+        val on = dark.value
+        BabaIpoTheme(on) { ListScreen(state, on, { dark.value = it }, { refreshed++ }, { opened = it }, {}, now) }
     }
 
     @Test fun tappingGmpShowsSourcesWithoutLeavingTheList() {
@@ -53,6 +59,15 @@ class ScreensTest {
         show(FeedState(feed, failed = true))
         compose.onNodeWithText("No connection. Showing data from 12:00 PM").assertIsDisplayed()
         compose.onNodeWithText("Example Labtech").assertIsDisplayed()
+    }
+
+    @Test fun switchTurnsDarkModeOnAndOff() {
+        show(FeedState(feed))
+        val switch = compose.onNodeWithContentDescription("Dark mode")
+        switch.assertIsOff().performClick().assertIsOn()
+        assertEquals(true, dark.value)
+        switch.performClick().assertIsOff()
+        compose.onNodeWithText("Baba IPO").assertDoesNotExist()
     }
 
     @Test fun emptyTabSaysSo() {

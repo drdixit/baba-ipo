@@ -2,36 +2,21 @@ package com.babaipo.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.babaipo.app.R
+import com.babaipo.app.data.Gmp
 import com.babaipo.app.data.Ipo
 import com.babaipo.app.data.ago
 import com.babaipo.app.data.gmpPercent
@@ -54,100 +39,91 @@ fun DetailScreen(
     onFollow: (Boolean) -> Unit,
     onBack: () -> Unit,
     now: LocalDateTime = LocalDateTime.now(),
-) {
-    Scaffold(topBar = { BackBar(ipo?.name.orEmpty(), onBack) }) { insets ->
-        Box(Modifier.padding(insets).fillMaxSize(), Alignment.TopCenter) {
-            when {
-                ipo != null -> Details(ipo, following, onFollow, now)
-                loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else -> Message("IPO not found", "Go back and choose another one.")
-            }
-        }
+) = SubPage(ipo?.name.orEmpty(), onBack) {
+    when {
+        ipo != null -> Details(ipo, following, onFollow, now)
+        loading -> CircularProgressIndicator()
+        else -> Message("IPO not found", "Go back and choose another one.")
     }
 }
 
 @Composable
 private fun Details(ipo: Ipo, following: Boolean, onFollow: (Boolean) -> Unit, now: LocalDateTime) {
     val today = now.toLocalDate()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier.verticalScroll(rememberScrollState()).widthIn(max = 640.dp).fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-    ) {
-        Text(ipo.nextStep(today), style = MaterialTheme.typography.headlineSmall)
-        Text("${ipo.board} IPO", style = MaterialTheme.typography.bodyLarge, color = muted)
-
-        if (today <= ipo.lists) FollowButton(following, onFollow)
-
-        SectionTitle("To apply")
-        Fact("Minimum investment", rupees(ipo.minInvestment), strong = true)
-        Fact("Price per share", ipo.priceBand)
-        Fact("Minimum shares", grouped(ipo.lotSize * ipo.minLots))
-
-        val gmp = ipo.gmp
-        if (gmp != null || today <= ipo.lists) SectionTitle("Unofficial GMP")
-        if (gmp != null) {
-            val old = gmp.isOld(now)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    signedRupees(gmp.rupees),
-                    Modifier.alignByBaseline(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = if (old) muted else amountColor(gmp.rupees),
-                )
-                Text(
-                    if (old) "Old, from ${gmp.checkedAt.ago(now)}" else signedPercent(ipo.gmpPercent(gmp)),
-                    Modifier.alignByBaseline(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = muted,
-                )
-            }
-            Text(
-                "Grey market prices are not verified and can be wrong.",
-                Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
-            var showSources by rememberSaveable(ipo.id) { mutableStateOf(false) }
-            TextButton(onClick = { showSources = !showSources }, contentPadding = PaddingValues(0.dp)) {
-                Text(if (showSources) "Hide sources" else "Show sources")
-            }
-            AnimatedVisibility(showSources) {
-                Column {
-                    GmpSources(gmp, now)
-                    if (gmp.history.isNotEmpty()) {
-                        Text("Earlier", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
-                        gmp.history.forEach { Fact(it.date.short(), rupees(it.rupees)) }
-                    }
-                }
-            }
-        } else if (today <= ipo.lists) {
-            Text("No trusted source has a number yet.", style = MaterialTheme.typography.bodyLarge, color = muted)
-        }
-
-        SectionTitle("Dates")
-        val dates = listOf("Opens" to ipo.opens, "Closes" to ipo.closes, "Allotment" to ipo.allotment, "Lists" to ipo.lists)
-        val next = dates.firstOrNull { it.second >= today }
-        dates.forEach { Fact(it.first, it.second.short(), strong = it == next) }
-
-        SectionTitle("About this IPO")
-        Fact("Issue size", "${rupees(ipo.issueSizeCrore)} crore")
-        ipo.timesSubscribed?.let { Fact("Subscribed", "$it times") }
+    val beforeListing = today <= ipo.lists
+    Text(
+        "${ipo.nextStep(today)} · ${ipo.board}",
+        Modifier.padding(start = 4.dp, top = 4.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (beforeListing) {
+        MainButton(
+            text = if (following) "Following" else "Remind me",
+            icon = if (following) R.drawable.ic_bell_filled else R.drawable.ic_bell,
+            filled = !following,
+            modifier = Modifier.padding(top = 20.dp),
+        ) { onFollow(!following) }
     }
+
+    SectionTitle("To apply")
+    Facts(
+        "Minimum investment" to rupees(ipo.minInvestment),
+        "Price per share" to ipo.priceBand,
+        "Minimum shares" to grouped(ipo.lotSize * ipo.minLots),
+        strong = 0,
+    )
+
+    val gmp = ipo.gmp
+    if (gmp != null) {
+        SectionTitle("Unofficial GMP")
+        GmpCard(ipo, gmp, now)
+        Footnote("Grey market prices are not verified and can be wrong.")
+    } else if (beforeListing) {
+        SectionTitle("Unofficial GMP")
+        Facts("No GMP yet" to "")
+    }
+
+    SectionTitle("Dates")
+    val dates = listOf("Opens" to ipo.opens, "Closes" to ipo.closes, "Allotment" to ipo.allotment, "Lists" to ipo.lists)
+    Facts(*dates.map { it.first to it.second.short() }.toTypedArray(), strong = dates.indexOfFirst { it.second >= today })
+
+    SectionTitle("About this IPO")
+    Facts(
+        *listOfNotNull(
+            "Issue size" to "${rupees(ipo.issueSizeCrore)} crore",
+            ipo.timesSubscribed?.let { "Subscribed" to "$it times" },
+        ).toTypedArray(),
+    )
 }
 
 @Composable
-private fun FollowButton(following: Boolean, onFollow: (Boolean) -> Unit) {
-    val modifier = Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 52.dp)
-    if (following) {
-        FilledTonalButton(onClick = { onFollow(false) }, modifier) {
-            Icon(painterResource(R.drawable.ic_bell_filled), null, Modifier.size(20.dp))
-            Text("Following", Modifier.padding(start = 8.dp))
-        }
-    } else {
-        Button(onClick = { onFollow(true) }, modifier) {
-            Icon(painterResource(R.drawable.ic_bell), null, Modifier.size(20.dp))
-            Text("Remind me", Modifier.padding(start = 8.dp))
+private fun GmpCard(ipo: Ipo, gmp: Gmp, now: LocalDateTime) = Card {
+    var showSources by rememberSaveable(ipo.id) { mutableStateOf(false) }
+    val old = gmp.isOld(now)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp), Arrangement.spacedBy(8.dp)) {
+        Text(
+            signedRupees(gmp.rupees),
+            Modifier.alignByBaseline(),
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (old) muted else amountColor(gmp.rupees),
+        )
+        Text(
+            if (old) "Old, from ${gmp.checkedAt.ago(now)}" else signedPercent(ipo.gmpPercent(gmp)),
+            Modifier.alignByBaseline(),
+            style = MaterialTheme.typography.bodyLarge,
+            color = muted,
+        )
+    }
+    TextAction(if (showSources) "Hide sources" else "Show sources") { showSources = !showSources }
+    AnimatedVisibility(showSources) {
+        Column {
+            GmpSources(gmp, now)
+            gmp.history.forEach {
+                Line()
+                Fact(it.date.short(), rupees(it.rupees))
+            }
         }
     }
 }

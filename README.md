@@ -4,6 +4,7 @@ A simple Android app for following Indian IPOs. **This version is the UI only an
 
 - **IPO list:** Open, Upcoming and Past. Tap a GMP number to see the websites it came from.
 - **IPO details:** minimum investment, GMP, dates and issue size.
+- **Light and dark:** a switch at the top. The app remembers the choice, and follows the phone until one is made.
 - **Alerts:** choose IPOs and 3-day reminders. Choices are saved, but no notifications are sent yet.
 
 GMP (grey market premium) is unofficial and unverified.
@@ -24,4 +25,4 @@ gradlew testDebugUnitTest
 gradlew connectedDebugAndroidTest
 ```
 
-Built with Kotlin and Jetpack Compose. Needs Android 8.0 or newer.
+Built with Kotlin and Jetpack Compose, in an Apple-inspired style. Uses the [Inter](https://rsms.me/inter/) font (SIL Open Font License). Needs Android 8.0 or newer.

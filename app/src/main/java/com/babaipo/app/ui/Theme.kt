@@ -1,60 +1,148 @@
 package com.babaipo.app.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.babaipo.app.R
+import kotlinx.coroutines.launch
 
+// background = page, surface = card, surfaceContainer = fill inside a card,
+// primary = tappable text, primaryContainer = filled button.
 private val Light = lightColorScheme(
-    primary = Color(0xFF24438F), onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE4FF), onPrimaryContainer = Color(0xFF0B235F),
-    secondaryContainer = Color(0xFFDCE4FF), onSecondaryContainer = Color(0xFF0B235F),
-    background = Color(0xFFFBFBFD), onBackground = Color(0xFF17191F),
-    surface = Color(0xFFFBFBFD), onSurface = Color(0xFF17191F),
-    onSurfaceVariant = Color(0xFF50566A),
-    surfaceContainer = Color(0xFFF0F2F8), surfaceContainerHigh = Color(0xFFE9ECF4), surfaceContainerHighest = Color(0xFFE2E6F0),
-    outline = Color(0xFF747A8E), outlineVariant = Color(0xFFDDE0EA),
+    primary = Color(0xFF0A69D8), onPrimary = Color.White,
+    primaryContainer = Color(0xFF0A69D8), onPrimaryContainer = Color.White,
+    secondaryContainer = Color(0xFFDCEBFD), onSecondaryContainer = Color(0xFF064B9E),
+    background = Color(0xFFF2F2F7), onBackground = Color.Black,
+    surface = Color.White, onSurface = Color.Black,
+    onSurfaceVariant = Color(0xFF67676C),
+    surfaceContainer = Color(0xFFF2F2F7), surfaceContainerHigh = Color.White,
+    outlineVariant = Color(0xFFD8D8DC),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFB4C5FF), onPrimary = Color(0xFF0B2A72),
-    primaryContainer = Color(0xFF263F85), onPrimaryContainer = Color(0xFFDCE4FF),
-    secondaryContainer = Color(0xFF263F85), onSecondaryContainer = Color(0xFFDCE4FF),
-    background = Color(0xFF111318), onBackground = Color(0xFFE4E6EE),
-    surface = Color(0xFF111318), onSurface = Color(0xFFE4E6EE),
-    onSurfaceVariant = Color(0xFFB3B9CB),
-    surfaceContainer = Color(0xFF1C1F27), surfaceContainerHigh = Color(0xFF262A33), surfaceContainerHighest = Color(0xFF31353F),
-    outline = Color(0xFF8B91A5), outlineVariant = Color(0xFF31353F),
+    primary = Color(0xFF409CFF), onPrimary = Color.Black,
+    primaryContainer = Color(0xFF0A69D8), onPrimaryContainer = Color.White,
+    secondaryContainer = Color(0xFF12304F), onSecondaryContainer = Color(0xFFA9D2FF),
+    background = Color.Black, onBackground = Color.White,
+    surface = Color(0xFF1C1C1E), onSurface = Color.White,
+    onSurfaceVariant = Color(0xFFA1A1A7),
+    surfaceContainer = Color(0xFF2C2C2E), surfaceContainerHigh = Color(0xFF2C2C2E),
+    outlineVariant = Color(0xFF38383A),
 )
 
-/** Green and red mean gain and loss, and nothing else. */
-data class MoneyColors(val gain: Color, val loss: Color)
+data class ExtraColors(
+    /** Green and red amounts mean gain and loss, and nothing else. */
+    val gain: Color,
+    val loss: Color,
+    val switchOn: Color,
+    val switchOff: Color,
+    val segmentTrack: Color,
+    val segmentThumb: Color,
+)
 
-private val LocalMoneyColors = staticCompositionLocalOf { MoneyColors(Color.Unspecified, Color.Unspecified) }
-val moneyColors: MoneyColors @Composable get() = LocalMoneyColors.current
+private val LightExtra = ExtraColors(
+    gain = Color(0xFF1F7A36), loss = Color(0xFFD70015),
+    switchOn = Color(0xFF34C759), switchOff = Color(0xFFD1D1D6),
+    segmentTrack = Color(0xFFE3E3E9), segmentThumb = Color.White,
+)
+private val DarkExtra = ExtraColors(
+    gain = Color(0xFF30D158), loss = Color(0xFFFF6961),
+    switchOn = Color(0xFF30D158), switchOff = Color(0xFF48484A),
+    segmentTrack = Color(0xFF1C1C1E), segmentThumb = Color(0xFF5B5B60),
+)
 
-private val Type = Typography().run {
-    // Equal-width digits so prices line up.
-    copy(
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        bodyLarge = bodyLarge.copy(fontFeatureSettings = "tnum", letterSpacing = 0.1.sp),
-        bodyMedium = bodyMedium.copy(fontFeatureSettings = "tnum", letterSpacing = 0.1.sp),
-    )
+private val LocalExtraColors = staticCompositionLocalOf { LightExtra }
+val extraColors: ExtraColors @Composable get() = LocalExtraColors.current
+
+@OptIn(ExperimentalTextApi::class)
+private val Inter = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+        Font(R.font.inter, it, variationSettings = FontVariation.Settings(it, FontStyle.Normal))
+    },
+)
+
+private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) = TextStyle(
+    fontFamily = Inter,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    fontWeight = weight,
+    letterSpacing = spacing.sp,
+    fontFeatureSettings = "tnum", // Equal-width digits so prices line up.
+)
+
+private val Type = Typography(
+    headlineLarge = style(32, 38, FontWeight.Bold, -0.7),
+    headlineSmall = style(26, 32, FontWeight.Bold, -0.4),
+    titleLarge = style(20, 25, FontWeight.SemiBold, -0.3),
+    titleMedium = style(17, 22, FontWeight.SemiBold, -0.2),
+    titleSmall = style(15, 20, FontWeight.SemiBold, -0.1),
+    bodyLarge = style(17, 22, spacing = -0.2),
+    bodyMedium = style(15, 20, spacing = -0.1),
+    bodySmall = style(13, 18),
+    labelLarge = style(17, 22, FontWeight.SemiBold, -0.2),
+    labelMedium = style(14, 18, FontWeight.Medium, -0.1),
+)
+
+/** Pressed or focused rows darken evenly instead of rippling. */
+private object Highlight : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = HighlightNode(interactionSource)
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 1
+}
+
+private class HighlightNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private var active by mutableIntStateOf(0)
+
+    override fun onAttach() {
+        active = 0
+        coroutineScope.launch {
+            source.interactions.collect {
+                when (it) {
+                    is PressInteraction.Press, is FocusInteraction.Focus -> active++
+                    is PressInteraction.Release, is PressInteraction.Cancel, is FocusInteraction.Unfocus -> active--
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (active > 0) drawRect(Color.Gray.copy(alpha = 0.18f))
+    }
 }
 
 @Composable
-fun BabaIpoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val money = if (dark) MoneyColors(Color(0xFF7BD99B), Color(0xFFFFB3AC)) else MoneyColors(Color(0xFF176B39), Color(0xFFB3261E))
-    CompositionLocalProvider(LocalMoneyColors provides money) {
-        MaterialTheme(colorScheme = if (dark) Dark else Light, typography = Type, content = content)
+fun BabaIpoTheme(dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = Type) {
+        CompositionLocalProvider(
+            LocalExtraColors provides if (dark) DarkExtra else LightExtra,
+            LocalIndication provides Highlight,
+            content = content,
+        )
     }
 }
