@@ -1,0 +1,16 @@
+# Baba IPO
+
+> Baba IPO is a free, open source Android app for Indian IPOs. It shows the GMP (grey market premium) of each IPO, the websites that GMP came from, and the IPO dates.
+
+- Works on Android 8.0 or newer
+- Free, MIT licence
+- Installs from an APK file on GitHub. It is not on the Play Store.
+- GMP is a grey market price and can be wrong. The app does not give investment advice.
+- Baba IPO is an app. It is not the IPO of Baba Food Processing (India) Ltd.
+
+## Links
+
+- [Website](https://babaipo.pages.dev/): what the app does and how to install it
+- [Download the latest version](https://github.com/drdixit/baba-ipo/releases/latest/download/baba-ipo.apk): Android APK
+- [All releases](https://github.com/drdixit/baba-ipo/releases): version history
+- [Source code](https://github.com/drdixit/baba-ipo): Kotlin and Jetpack Compose

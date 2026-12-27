@@ -26,3 +26,13 @@ gradlew connectedDebugAndroidTest
 ```
 
 Built with Kotlin and Jetpack Compose, in an Apple-inspired style. Uses the [Inter](https://rsms.me/inter/) font (SIL Open Font License). Needs Android 8.0 or newer.
+
+## Website
+
+`website/` is a plain HTML page for Cloudflare Pages. No build step.
+
+Its Download button always opens the newest stable GitHub release, so every release must include the APK with the exact name `baba-ipo.apk`. GitHub skips drafts and pre-releases.
+
+## Licence
+
+[MIT](LICENSE). The Inter font keeps its own licence.
