@@ -8,6 +8,8 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -16,6 +18,9 @@ import java.net.URL
 
 /** New versions come from GitHub releases. Android itself refuses an APK that is not signed with our key. */
 object Updates {
+    /** The app and its background check must not write the same file at once. */
+    private val downloading = Mutex()
+
     /** The newest version, or null when this app is already up to date. */
     suspend fun newer(): String? = withContext(Dispatchers.IO) {
         // GitHub answers with a redirect to .../releases/tag/v1.2.3. Unlike its API, this has no hourly limit.
@@ -29,10 +34,12 @@ object Updates {
         }
     }
 
-    suspend fun download(context: Context, version: String): File = withContext(Dispatchers.IO) {
+    suspend fun download(context: Context, version: String): File = downloading.withLock { withContext(Dispatchers.IO) { fetch(context, version) } }
+
+    private fun fetch(context: Context, version: String): File {
         val folder = File(context.cacheDir, "updates").apply { mkdirs() }
         val apk = File(folder, "$version.apk")
-        if (apk.exists()) return@withContext apk
+        if (apk.exists()) return apk
         folder.listFiles()?.forEach { it.delete() }
         val part = File(folder, "part")
         val http = open("${BuildConfig.UPDATE_URL}/download/v$version/baba-ipo.apk")
@@ -45,7 +52,7 @@ object Updates {
         }
         if (context.packageManager.getPackageArchiveInfo(part.path, 0)?.packageName != context.packageName) throw IOException("Not this app")
         if (!part.renameTo(apk)) throw IOException("Could not save the update")
-        apk
+        return apk
     }
 
     /** Shows Android's own "Update this app?" screen. */

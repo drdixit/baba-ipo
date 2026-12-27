@@ -57,6 +57,8 @@ fun Ipo.nextStep(today: LocalDate): String = when {
 }
 
 val Ipo.priceBand get() = if (priceLow == priceHigh) rupees(priceHigh) else "${rupees(priceLow)}–${grouped(priceHigh)}"
+/** The fewest lots someone can apply for, and the shares in one: "1 × 56 shares". */
+val Ipo.lot get() = "$minLots × ${grouped(lotSize)} shares"
 val Ipo.minInvestment get() = priceHigh * lotSize * minLots
 fun Ipo.gmpPercent(gmp: Gmp) = (gmp.rupees * 100.0 / priceHigh).roundToInt()
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -19,6 +20,7 @@ import dev.pages.babaipo.ui.ListScreen
 import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -53,6 +55,23 @@ class ScreensTest {
         compose.onNodeWithText("2 days ago").assertIsDisplayed()
     }
 
+    @Test fun smeHasItsOwnGroup() {
+        show(FeedState(feed))
+        val main = compose.onNodeWithText("Mainboard").assertIsDisplayed().getBoundsInRoot().top
+        val sme = compose.onNodeWithText("SME").assertIsDisplayed().getBoundsInRoot().top
+        val row = { name: String -> compose.onNodeWithText(name).getBoundsInRoot().top }
+        assertTrue(main < row("Example Labtech") && row("Example Energy") < sme && sme < row("Example Foods"))
+        // No title for a group without IPOs.
+        compose.onNodeWithText("Closed").performClick()
+        compose.onNodeWithText("Mainboard").assertIsDisplayed()
+        compose.onNodeWithText("SME").assertDoesNotExist()
+    }
+
+    @Test fun refreshSaysUpToDate() {
+        show(FeedState(feed, justRefreshed = true))
+        compose.onNodeWithText("Up to date").assertIsDisplayed()
+    }
+
     @Test fun failedFirstLoadCanRetry() {
         show(FeedState(failed = true))
         compose.onNodeWithText("Try again").performClick()
@@ -83,6 +102,7 @@ class ScreensTest {
             }
         }
         compose.onNodeWithText("Reminder on").assertIsDisplayed()
+        compose.onNodeWithText("1 × 27 shares", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Opens").assertDoesNotExist()
         compose.onNodeWithText("Closes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("example.com").assertDoesNotExist()

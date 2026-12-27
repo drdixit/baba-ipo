@@ -1,6 +1,7 @@
 package dev.pages.babaipo
 
 import android.app.Application
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.pages.babaipo.data.IpoFeed
@@ -20,31 +21,67 @@ class RefreshTest {
         override suspend fun load(): IpoFeed { loads++; return next.await() }
     }
 
-    @Test fun oldDataStaysMarkedAndRetriesAreSpacedOut() = InstrumentationRegistry.getInstrumentation().runOnMainSync {
-        val now = LocalDateTime.now()
-        next.complete(IpoFeed(emptyList(), now.minusHours(3)))
-        val model = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), repository)
-        assertEquals(1, loads)
+    private val test = InstrumentationRegistry.getInstrumentation()
+    private val now = LocalDateTime.now()
 
-        // Old data from the server must not cause a load every minute.
-        model.refreshIfStale(now.plusMinutes(1))
-        assertEquals(1, loads)
+    private fun model() = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), SavedStateHandle(), repository)
 
-        next = CompletableDeferred<IpoFeed>().apply { completeExceptionally(IOException()) }
-        model.refreshIfStale(now.plusMinutes(16))
-        assertEquals(2, loads)
-        assertTrue(model.feed.value.failed)
+    private fun waitUntil(what: String, done: () -> Boolean) {
+        repeat(100) {
+            var ok = false
+            test.runOnMainSync { ok = done() }
+            if (ok) return
+            Thread.sleep(50)
+        }
+        throw AssertionError("Never happened: $what")
+    }
 
-        // While a retry is running, the data still counts as unconfirmed.
-        next = CompletableDeferred()
-        model.refresh()
-        assertTrue(model.feed.value.loading && model.feed.value.failed)
-        next.complete(IpoFeed(emptyList(), now))
-        assertFalse(model.feed.value.failed || model.feed.value.loading)
+    @Test fun oldDataStaysMarkedAndRetriesAreSpacedOut() {
+        lateinit var model: AppViewModel
+        test.runOnMainSync {
+            next.complete(IpoFeed(emptyList(), now.minusHours(3)))
+            model = model()
+            assertEquals(1, loads)
 
-        // The phone's saved copy is shown, but marked as offline.
-        next = CompletableDeferred(IpoFeed(emptyList(), now, fromCache = true))
-        model.refresh()
-        assertTrue(model.feed.value.feed != null && model.feed.value.failed)
+            // Old data from the server must not cause a load every minute.
+            model.refreshIfStale(now.plusMinutes(1))
+            assertEquals(1, loads)
+
+            next = CompletableDeferred<IpoFeed>().apply { completeExceptionally(IOException()) }
+            model.refreshIfStale(now.plusMinutes(16))
+            assertEquals(2, loads)
+            assertTrue(model.feed.value.failed)
+
+            // While a retry is running, the data still counts as unconfirmed.
+            next = CompletableDeferred()
+            model.refresh()
+            assertTrue(model.feed.value.loading && model.feed.value.failed)
+            next.complete(IpoFeed(emptyList(), now))
+        }
+        waitUntil("the retry works") { !model.feed.value.failed && !model.feed.value.loading }
+
+        // The phone's saved copy is shown, but marked as offline and never as refreshed.
+        test.runOnMainSync {
+            next = CompletableDeferred(IpoFeed(emptyList(), now, fromCache = true))
+            model.refresh()
+        }
+        waitUntil("the saved copy is shown") { !model.feed.value.loading }
+        assertTrue(model.feed.value.feed != null && model.feed.value.failed && !model.feed.value.justRefreshed)
+    }
+
+    @Test fun refreshByHandCanBeSeenAndSaysItWorked() {
+        lateinit var model: AppViewModel
+        test.runOnMainSync {
+            next.complete(IpoFeed(emptyList(), now))
+            model = model()
+            // Opening the app is not a refresh someone asked for.
+            assertFalse(model.feed.value.loading || model.feed.value.justRefreshed)
+            model.refresh()
+        }
+        // The answer is already there, but the spinner stays long enough to see.
+        Thread.sleep(600)
+        assertTrue(model.feed.value.loading)
+        waitUntil("it says the refresh worked") { !model.feed.value.loading && model.feed.value.justRefreshed }
+        waitUntil("the message goes away") { !model.feed.value.justRefreshed }
     }
 }

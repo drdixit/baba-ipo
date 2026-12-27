@@ -32,6 +32,7 @@ class IpoTest {
     @Test fun moneyUsesIndianFormat() {
         assertEquals("₹999", rupees(999))
         assertEquals("₹2,59,200", rupees(ipo.minInvestment))
+        assertEquals("2 × 1,200 shares", ipo.lot)
         assertEquals("₹1,23,45,678", rupees(12345678))
         assertEquals("−₹4", signedRupees(-4.0))
         assertEquals("+₹264", signedRupees(264.0))

@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -25,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -84,13 +84,24 @@ private fun App(model: AppViewModel, dark: Boolean, openIpo: String?, onIpoOpene
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     }
 
-    // Android wants a one-time "allow installs" switch for apps from outside the Play Store. Carry on once it is on.
-    val askInstall = rememberLauncherForActivityResult(StartActivityForResult()) {
-        if (context.packageManager.canRequestPackageInstalls()) model.installUpdate()
+    // Asked once, when there is something to see. After that only "Remind me" asks.
+    val loaded = state.feed != null
+    LaunchedEffect(loaded) {
+        val prefs = context.alertPrefs
+        if (!loaded || Build.VERSION.SDK_INT < 33 || notificationsOn || prefs.getBoolean("asked", false)) return@LaunchedEffect
+        prefs.edit { putBoolean("asked", true) }
+        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    fun install() {
-        if (context.packageManager.canRequestPackageInstalls()) model.installUpdate()
-        else askInstall.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
+
+    fun startUpdate() {
+        model.startUpdate()
+        if (context.packageManager.canRequestPackageInstalls()) return
+        // Android wants a one-time "allow installs" switch for apps from outside the Play Store.
+        // Settings opens beside this app, not inside it. Inside, the app's icon would keep bringing Settings back.
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
     }
 
     // Keeps "Closes today" true when the app is reopened later or left open past midnight.
@@ -106,6 +117,11 @@ private fun App(model: AppViewModel, dark: Boolean, openIpo: String?, onIpoOpene
                 delay(60_000)
             }
         }
+    }
+
+    // Carries on when the download is ready, or when the person is back from Settings.
+    LaunchedEffect(lifecycle, update) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { model.continueUpdate() }
     }
 
     LaunchedEffect(openIpo) {
@@ -138,7 +154,7 @@ private fun App(model: AppViewModel, dark: Boolean, openIpo: String?, onIpoOpene
                 onAlerts = { open("alerts") },
                 now = now,
                 update = update,
-                onUpdate = ::install,
+                onUpdate = ::startUpdate,
             )
         }
         composable("ipo/{id}") { entry ->

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,12 +33,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -88,7 +93,7 @@ fun ListScreen(
             SegmentedControl(Stage.entries.map { it.label }, tab.ordinal, { tab = Stage.entries[it] })
             when (update) {
                 UpdateState.None -> {}
-                UpdateState.Available -> Notice("New version available", "Update", onUpdate)
+                UpdateState.Available, UpdateState.Ready -> Notice("New version available", "Update", onUpdate)
                 UpdateState.Downloading -> Notice("Downloading update", null, onUpdate)
                 UpdateState.Failed -> Notice("Update didn't download", "Try again", onUpdate)
             }
@@ -97,7 +102,7 @@ fun ListScreen(
         when {
             feed != null -> PullToRefreshBox(state.loading, onRefresh, Modifier.weight(1f)) {
                 // Each tab starts from its own top.
-                key(tab) { IpoList(feed, tab, state.failed, now, onOpen) }
+                key(tab) { IpoList(feed, tab, state, now, onOpen) }
             }
             state.failed -> Message("Couldn't load IPOs", "Check your internet and try again.") {
                 TextAction("Try again", onClick = onRefresh)
@@ -114,11 +119,12 @@ fun ListScreen(
 }
 
 @Composable
-private fun IpoList(feed: IpoFeed, tab: Stage, failed: Boolean, now: LocalDateTime, onOpen: (String) -> Unit) {
+private fun IpoList(feed: IpoFeed, tab: Stage, state: FeedState, now: LocalDateTime, onOpen: (String) -> Unit) {
     val today = now.toLocalDate()
     val shown = feed.ipos.filter { it.stage(today) == tab }
         .sortedBy { if (tab == Stage.Upcoming) it.opens else it.closes }
         .let { if (tab == Stage.Closed) it.reversed() else it }
+    val (sme, mainboard) = shown.partition { it.board == "SME" }
     val bottomBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
@@ -126,48 +132,68 @@ private fun IpoList(feed: IpoFeed, tab: Stage, failed: Boolean, now: LocalDateTi
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp + bottomBar),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        item { ListHeader(feed, failed, showGmp = shown.any { it.gmp != null }, now) }
+        item { ListStatus(feed, state, now) }
         if (shown.isEmpty()) {
             item { Message("No ${tab.label.lowercase()} IPOs", "Pull down to check again.") }
         }
-        itemsIndexed(shown, key = { _, ipo -> ipo.id }) { i, ipo ->
-            // Rows join into one card: only the first and last have round corners.
-            val top = if (i == 0) CardRadius else 0.dp
-            val bottom = if (i == shown.lastIndex) CardRadius else 0.dp
-            Surface(
-                Modifier.widthIn(max = 608.dp).fillMaxWidth(),
-                RoundedCornerShape(top, top, bottom, bottom),
-                MaterialTheme.colorScheme.surface,
-            ) {
-                Column {
-                    if (i > 0) Line()
-                    IpoRow(ipo, now, onOpen)
-                }
+        group("Mainboard", mainboard, now, onOpen)
+        group("SME", sme, now, onOpen)
+    }
+}
+
+private fun LazyListScope.group(title: String, ipos: List<Ipo>, now: LocalDateTime, onOpen: (String) -> Unit) {
+    if (ipos.isEmpty()) return
+    item(key = title) { GroupHeader(title, showGmp = ipos.any { it.gmp != null }) }
+    itemsIndexed(ipos, key = { _, ipo -> ipo.id }) { i, ipo ->
+        // Rows join into one card: only the first and last have round corners.
+        val top = if (i == 0) CardRadius else 0.dp
+        val bottom = if (i == ipos.lastIndex) CardRadius else 0.dp
+        Surface(
+            Modifier.widthIn(max = 608.dp).fillMaxWidth(),
+            RoundedCornerShape(top, top, bottom, bottom),
+            MaterialTheme.colorScheme.surface,
+        ) {
+            Column {
+                if (i > 0) Line()
+                IpoRow(ipo, now, onOpen)
             }
         }
     }
 }
 
 @Composable
-private fun ListHeader(feed: IpoFeed, failed: Boolean, showGmp: Boolean, now: LocalDateTime) {
+private fun GroupHeader(title: String, showGmp: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Fresh data needs no label; only say when it cannot be trusted as current.
-        val updated = feed.updatedAt.ago(now)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = muted)
+        if (showGmp) Text("GMP", style = MaterialTheme.typography.titleSmall, color = muted)
+    }
+}
+
+/** Fresh data needs no label; only say when it cannot be trusted as current, or right after someone refreshed. */
+@Composable
+private fun ListStatus(feed: IpoFeed, state: FeedState, now: LocalDateTime) {
+    val updated = feed.updatedAt.ago(now)
+    val text = when {
+        state.failed -> "No connection. Showing data from $updated"
+        feed.updatedAt.isOld(now) -> "Updated $updated"
+        state.justRefreshed -> "Up to date"
+        else -> null
+    }
+    // Keeps the words while the line folds away.
+    var last by remember { mutableStateOf("") }
+    if (text != null) last = text
+    Expandable(text != null) {
         Text(
-            when {
-                failed -> "No connection. Showing data from $updated"
-                feed.updatedAt.isOld(now) -> "Updated $updated"
-                else -> ""
-            },
-            Modifier.weight(1f),
+            last,
+            Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall,
-            color = muted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (showGmp) Text("GMP", style = MaterialTheme.typography.bodySmall, color = muted)
     }
 }
 

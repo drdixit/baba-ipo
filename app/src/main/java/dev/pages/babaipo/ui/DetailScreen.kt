@@ -27,6 +27,7 @@ import dev.pages.babaipo.data.Ipo
 import dev.pages.babaipo.data.ago
 import dev.pages.babaipo.data.gmpPercent
 import dev.pages.babaipo.data.isOld
+import dev.pages.babaipo.data.lot
 import dev.pages.babaipo.data.minInvestment
 import dev.pages.babaipo.data.nextStep
 import dev.pages.babaipo.data.priceBand
@@ -112,6 +113,7 @@ private fun Details(
         *listOfNotNull(
             if (canStillApply) "Minimum investment" to rupees(ipo.minInvestment) else null,
             "Price per share" to ipo.priceBand,
+            "Lot" to ipo.lot,
             ipo.timesSubscribed?.let { "Subscribed" to "$it times" },
         ).toTypedArray(),
         strong = if (canStillApply) 0 else -1,
