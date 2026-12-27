@@ -16,7 +16,7 @@ GMP (grey market premium) is not an official price and can be wrong.
 
 T3 scheduled task → MCP → database → this app (read-only)
 
-The app reads the list from one Firestore document, `app/feed`, and the GMP history of an IPO from `gmp/ID` when someone opens it. `parseFeed` and `parseGmpHistory` in `IpoRepository.kt` show their format. The scheduled task is not built yet.
+The app reads the list from one Firestore document, `app/feed`, and the GMP history of an IPO from `gmp/ID` when someone opens it. `parseFeed` and `parseGmpHistory` in `IpoRepository.kt` show their format. The scheduled task runs every 3 hours.
 
 `firestore.rules` lets anyone read those documents and nobody write them.
 
@@ -26,9 +26,10 @@ To build your own copy, add an Android app named `dev.pages.babaipo` to your Fir
 
 `mcp/` is a small TypeScript server that lets an AI save IPOs. It needs Node.js 24.
 
-- `get_ipos` shows what is saved, `save_ipos` adds or updates, `get_history` shows every change with its time and website.
+- `check_websites` reads the websites, compares them and saves only what passes every check. No AI types the numbers.
+- `get_ipos` shows what is saved, `save_ipos` makes a correction by hand, `get_history` shows every change with its time and website.
 - It refuses broken data, such as a closing date before the opening date or a GMP without a link. It cannot delete.
-- `mcp/websites.md` lists the websites to read and the rules for reading them.
+- `mcp/websites.md` has the steps and rules for the scheduled task, and lists what the server checks.
 
 ```
 cd mcp

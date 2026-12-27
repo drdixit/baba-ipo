@@ -21,7 +21,7 @@ test('an AI can save, read back and see the history, and the app cannot read the
   }
   await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
   send({ method: 'notifications/initialized' })
-  assert.deepEqual((await ask('tools/list', {})).tools.map((t: { name: string }) => t.name), ['get_ipos', 'save_ipos', 'get_history'])
+  assert.deepEqual((await ask('tools/list', {})).tools.map((t: { name: string }) => t.name), ['get_ipos', 'check_websites', 'save_ipos', 'get_history'])
 
   const page = 'https://example.com/ipo'
   const far = { opens: '2099-01-05', closes: '2099-01-07', allotment: '2099-01-08', lists: '2099-01-12' }
