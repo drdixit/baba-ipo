@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,11 +40,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +64,7 @@ import dev.pages.babaipo.data.officialPages
 import dev.pages.babaipo.data.rupees
 import dev.pages.babaipo.data.signedPercent
 import dev.pages.babaipo.data.signedRupees
+import dev.pages.babaipo.data.smeLabel
 import dev.pages.babaipo.data.stage
 import java.time.LocalDateTime
 
@@ -146,21 +148,15 @@ private fun IpoList(feed: IpoFeed, tab: Stage, state: FeedState, now: LocalDateT
         if (shown.isEmpty()) {
             item { Message("No ${tab.label.lowercase()} IPOs", "Pull down to check again.") }
         }
+        // Two cards. The word SME stands on each of its rows.
         group("Mainboard", mainboard, now, onOpen)
         group("SME", sme, now, onOpen)
     }
 }
 
-private fun LazyListScope.group(title: String, ipos: List<Ipo>, now: LocalDateTime, onOpen: (String) -> Unit) {
+private fun LazyListScope.group(key: String, ipos: List<Ipo>, now: LocalDateTime, onOpen: (String) -> Unit) {
     if (ipos.isEmpty()) return
-    item(key = title) { GroupHeader(
-            title,
-            when {
-                ipos.any { it.stage(now.toLocalDate()) == Stage.Listed } -> "Listed at"
-                ipos.any { it.gmp != null } -> "GMP"
-                else -> null
-            },
-        ) }
+    item(key = key) { Spacer(Modifier.height(16.dp)) }
     itemsIndexed(ipos, key = { _, ipo -> ipo.id }) { i, ipo ->
         // Rows join into one card: only the first and last have round corners.
         val top = if (i == 0) CardRadius else 0.dp
@@ -170,23 +166,12 @@ private fun LazyListScope.group(title: String, ipos: List<Ipo>, now: LocalDateTi
             RoundedCornerShape(top, top, bottom, bottom),
             MaterialTheme.colorScheme.surface,
         ) {
-            Column {
+            val reveal = rememberReveal()
+            Column(reveal.modifier) {
                 if (i > 0) Line()
-                IpoRow(ipo, now, onOpen)
+                IpoRow(ipo, now, onOpen, reveal::afterOpening)
             }
         }
-    }
-}
-
-@Composable
-private fun GroupHeader(title: String, numbers: String?) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = muted)
-        if (numbers != null) Text(numbers, style = MaterialTheme.typography.titleSmall, color = muted)
     }
 }
 
@@ -215,7 +200,7 @@ private fun ListStatus(feed: IpoFeed, state: FeedState, now: LocalDateTime) {
 }
 
 @Composable
-private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit) {
+private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit, onExpanded: () -> Unit) {
     var expanded by rememberSaveable(ipo.id) { mutableStateOf(false) }
     val today = now.toLocalDate()
     val listed = ipo.stage(today) == Stage.Listed
@@ -233,14 +218,17 @@ private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit) {
             val urgent = step.endsWith("today")
             Text(ipo.name, style = MaterialTheme.typography.titleMedium)
             Text(
-                step,
+                step + ipo.smeLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (urgent) FontWeight.SemiBold else null,
                 color = if (urgent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         when {
-            gmp != null -> GmpToggle(ipo, gmp, now, expanded) { expanded = !expanded }
+            gmp != null -> GmpToggle(ipo, gmp, now, expanded) {
+                expanded = !expanded
+                if (expanded) onExpanded()
+            }
             listed -> ipo.listingPrice?.let { ListingPrice(ipo, it) }
             else -> Text(
                 "No GMP yet",
@@ -251,7 +239,7 @@ private fun IpoRow(ipo: Ipo, now: LocalDateTime, onOpen: (String) -> Unit) {
         }
     }
     if (gmp != null) {
-        Expandable(expanded) { GmpSources(gmp, now, ipo.officialPages) }
+        Expandable(expanded) { GmpSources(gmp, now, ipo.officialPages, onExpanded) }
     }
 }
 

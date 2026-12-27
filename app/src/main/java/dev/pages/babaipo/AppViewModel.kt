@@ -7,9 +7,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.pages.babaipo.data.FirestoreIpoRepository
+import dev.pages.babaipo.data.GmpHistory
 import dev.pages.babaipo.data.IpoFeed
 import dev.pages.babaipo.data.IpoRepository
 import dev.pages.babaipo.data.Reminder
+import java.io.File
+import java.io.IOException
+import java.time.LocalDateTime
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -17,11 +23,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
-import java.io.IOException
-import java.time.LocalDateTime
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /** [justRefreshed] is true for a moment after a refresh someone asked for has worked. */
 data class FeedState(
@@ -104,6 +105,15 @@ class AppViewModel @JvmOverloads constructor(
                 _feed.update { it.copy(loading = false, failed = true) }
             }
         }
+    }
+
+    /** Null when it could not be loaded: the page still works without it. */
+    suspend fun gmpHistory(id: String): List<GmpHistory>? = try {
+        repository.gmpHistory(id)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** Called often while the app is on screen. Loads at most every 15 minutes, even when loading fails. */

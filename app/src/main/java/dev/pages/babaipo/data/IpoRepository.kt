@@ -9,6 +9,7 @@ import java.time.ZoneId
 
 interface IpoRepository {
     suspend fun load(): IpoFeed
+    suspend fun gmpHistory(id: String): List<GmpHistory>
 }
 
 /** Reads the whole list from one document, so a refresh costs one read. */
@@ -19,6 +20,12 @@ class FirestoreIpoRepository : IpoRepository {
         val data = doc.data ?: return IpoFeed(emptyList(), LocalDateTime.now(), doc.metadata.isFromCache)
         return parseFeed(data).copy(fromCache = doc.metadata.isFromCache)
     }
+
+    /** One small document per IPO, read only when someone opens that IPO. */
+    override suspend fun gmpHistory(id: String): List<GmpHistory> {
+        val doc = FirebaseFirestore.getInstance().collection("gmp").document(id).get().await()
+        return doc.data?.let { parseGmpHistory(it) }.orEmpty()
+    }
 }
 
 /** Days are "2027-01-10" and times are UTC, "2027-01-10T06:30:00Z". One broken IPO must not hide the others. */
@@ -26,6 +33,12 @@ fun parseFeed(data: Map<String, Any?>, zone: ZoneId = ZoneId.systemDefault()) = 
     ipos = data.maps("ipos").mapNotNull { runCatching { parseIpo(it, zone) }.getOrNull() },
     updatedAt = data.time("updatedAt", zone),
 )
+
+fun parseGmpHistory(data: Map<String, Any?>, zone: ZoneId = ZoneId.systemDefault()) = data.maps("sites").mapNotNull { site ->
+    runCatching {
+        GmpHistory(site.text("url"), site.maps("points").map { GmpPoint(it.decimal("rupees"), it.time("at", zone)) }.reversed())
+    }.getOrNull()
+}
 
 private fun parseIpo(m: Map<String, Any?>, zone: ZoneId) = Ipo(
     id = m.text("id"),
@@ -49,7 +62,7 @@ private fun parseIpo(m: Map<String, Any?>, zone: ZoneId) = Ipo(
         Gmp(
             rupees = gmp.decimal("rupees"),
             checkedAt = gmp.time("checkedAt", zone),
-            sources = gmp.maps("sources").map { s -> GmpSource(s.text("url"), s.decimal("rupees"), s.time("seenAt", zone)) },
+            sources = gmp.maps("sources").map { s -> GmpSource(s.text("url"), s.decimal("rupees"), s.time("seenAt", zone), (s["was"] as Number?)?.toDouble()) },
         )
     },
 )

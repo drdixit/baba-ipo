@@ -71,6 +71,27 @@ test('keeps the listing price, issue size and official pages', () => {
   }
 })
 
+test('keeps every GMP change of each website', () => {
+  const at = (day: number, hour = 6) => `2026-12-${day}T${String(hour).padStart(2, '0')}:00:00.000Z`
+  const url = 'https://a.in/gmp'
+  const first = run(empty, { ...cable, gmp: gmp(['a.in', 8, at(26)]) })
+  assert.equal(first.feed.ipos[0]!.gmp!.sources[0]!.was, undefined)
+  const second = merge(first.feed, [IpoInput.parse({ name: 'Oswal Cables', gmp: gmp(['a.in', 7, at(27)], ['b.in', 5]) })], now, first.gmp)
+  assert.deepEqual(second.feed.ipos[0]!.gmp!.sources.map(s => s.was), [8, undefined])
+  assert.deepEqual(second.gmp.get('oswal-cables')![0], { url, points: [{ at: at(26), rupees: 8 }, { at: at(27), rupees: 7 }] })
+
+  // The website's own table wins for its days, repeated numbers are dropped, and other websites stay.
+  const points = [{ at: at(27, 5), rupees: 7 }, { at: at(26, 9), rupees: 7 }, { at: at(25), rupees: 9 }]
+  const own = merge(second.feed, [IpoInput.parse({ name: 'Oswal Cables', gmpHistory: [{ url, points }] })], now, second.gmp)
+  assert.equal(own.results[0]!.result, 'updated')
+  assert.deepEqual(own.gmp.get('oswal-cables')!.map(s => s.points.map(p => p.rupees)), [[9, 7], [5]])
+  // The same number again is not a change.
+  const same = merge(own.feed, [IpoInput.parse({ name: 'Oswal Cables', gmp: gmp(['a.in', 7, at(28, 6)], ['b.in', 5]) })], now, own.gmp)
+  assert.equal(same.gmp.size, 0)
+  assert.equal(same.feed.ipos[0]!.gmp!.sources[0]!.was, 9)
+  assert.match(why(empty, { ...cable, gmpHistory: [{ url, points: [{ at: at(30), rupees: 1 }] }] }), /future/)
+})
+
 test('refuses broken data without losing the rest', () => {
   const mixed = run(empty, { ...cable, closes: '2026-12-01' }, { ...cable, name: 'Good Company' })
   assert.deepEqual(mixed.results.map(r => r.result), ['refused', 'added'])

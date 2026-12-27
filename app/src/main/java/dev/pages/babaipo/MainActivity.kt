@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -34,12 +35,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import dev.pages.babaipo.data.GmpHistory
 import dev.pages.babaipo.ui.AlertsScreen
 import dev.pages.babaipo.ui.BabaIpoTheme
 import dev.pages.babaipo.ui.DetailScreen
 import dev.pages.babaipo.ui.ListScreen
-import kotlinx.coroutines.delay
 import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by viewModels()
@@ -159,6 +161,10 @@ private fun App(model: AppViewModel, dark: Boolean, openIpo: String?, onIpoOpene
         }
         composable("ipo/{id}") { entry ->
             val id = entry.arguments?.getString("id")
+            // Loads again after a refresh. The old history stays on screen meanwhile.
+            val history by produceState(emptyList<GmpHistory>(), id, state.feed) {
+                if (id != null) model.gmpHistory(id)?.let { value = it }
+            }
             DetailScreen(
                 ipo = state.feed?.ipos?.find { it.id == id },
                 loaded = state.feed != null,
@@ -174,6 +180,7 @@ private fun App(model: AppViewModel, dark: Boolean, openIpo: String?, onIpoOpene
                 now = now,
                 notificationsOn = notificationsOn,
                 onNotifications = openNotificationSettings,
+                history = history,
             )
         }
         composable("alerts") {

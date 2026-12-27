@@ -8,7 +8,7 @@ const time = z.iso.datetime({ offset: true })
 
 /** What the AI sends. Only `name` is always needed: for a saved IPO, anything left out keeps its old value. */
 export const IpoInput = z.strictObject({
-  id: z.string().optional().describe('From get_ipos. Send it when updating a saved IPO. Leave out for a new one.'),
+  id: z.string().regex(/^[a-z0-9-]+$/).optional().describe('From get_ipos. Send it when updating a saved IPO. Leave out for a new one.'),
   name: z.string().trim().min(2).max(80).describe('Company name without "Limited" or "IPO", such as "Oswal Cables"'),
   board: z.enum(['Mainboard', 'SME']).optional(),
   priceLow: z.number().int().positive().optional().describe('Lower end of the price band, in rupees'),
@@ -41,10 +41,24 @@ export const IpoInput = z.strictObject({
     })
     .optional()
     .describe('Every website that shows a GMP for this IPO now. Replaces the saved list. Leave out if no website shows one.'),
+  gmpHistory: z
+    .array(
+      z.strictObject({
+        url: url.describe('The page about this IPO on that website'),
+        points: z.array(z.strictObject({ at: time, rupees: z.number() })).min(1).max(200),
+      }),
+    )
+    .max(10)
+    .optional()
+    .describe('Older GMP numbers a website itself lists for this IPO, such as a day-wise table. For a row with only a day, use 23:59 of that day, or the time now if it is today. Works for listed IPOs too.'),
 })
 export type IpoInput = z.infer<typeof IpoInput>
 
-export type Source = { url: string; rupees: number; seenAt: string }
+/** `was` is the number this website showed before the current one. */
+export type Source = { url: string; rupees: number; seenAt: string; was?: number }
+export type Point = { at: string; rupees: number }
+/** Every number one website showed for one IPO, oldest first. Only changes are kept. */
+export type SiteHistory = { url: string; points: Point[] }
 export type Gmp = { rupees: number; checkedAt: string; sources: Source[] }
 export type Ipo = {
   id: string
@@ -92,30 +106,47 @@ export const site = (link: string) => new URL(link).hostname.replace(/^www\./, '
 /** With an even count, the lower of the two middle numbers: always a number a website really shows, never the hopeful one. */
 export const middle = (numbers: number[]) => numbers.toSorted((a, b) => a - b)[Math.floor((numbers.length - 1) / 2)]!
 
+const keepPoints = 100
+
+/** What a website lists about its own past replaces what was noted here for that time. */
+function addPoints(old: Point[], own: Point[], current?: Point) {
+  const times = own.map(p => p.at).sort()
+  const kept = old.filter(p => !times.length || p.at < times[0]! || p.at > times.at(-1)!)
+  return [...kept, ...own, ...(current ? [current] : [])]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .filter((p, i, all) => i === 0 || p.rupees !== all[i - 1]!.rupees)
+    .slice(-keepPoints)
+}
+
 /** Adds or updates each IPO by itself, so one refused IPO does not stop the others. Nothing is ever removed. */
-export function merge(feed: Feed, inputs: IpoInput[], now: Date) {
+export function merge(feed: Feed, inputs: IpoInput[], now: Date, savedGmp = new Map<string, SiteHistory[]>()) {
+  const gmp = new Map<string, SiteHistory[]>()
   const ipos = [...feed.ipos]
   const history: History[] = []
   const results: Result[] = []
   for (const input of inputs) {
     try {
       const id = input.id ?? idFor(input.name)
+      if (!id) throw new Error('the name has no English letters or numbers')
       const at = ipos.findIndex(ipo => ipo.id === id)
       const old = ipos[at]
       if (input.id && !old) throw new Error(`no saved IPO has the id "${input.id}". Check get_ipos, or leave id out to add it as new`)
-      const { ipo, changes } = apply(id, old, input, now)
+      const before = gmp.get(id) ?? savedGmp.get(id) ?? []
+      const { ipo, changes, sites } = apply(id, old, input, now, before)
+      const newPoints = JSON.stringify(sites) !== JSON.stringify(before)
+      if (newPoints) gmp.set(id, sites)
       if (old) ipos[at] = ipo
       else ipos.push(ipo)
       if (changes.length) history.push({ at: now.toISOString(), ipo: id, name: ipo.name, changes })
-      results.push({ name: ipo.name, id, result: !old ? 'added' : changes.length ? 'updated' : 'no change' })
+      results.push({ name: ipo.name, id, result: !old ? 'added' : changes.length || newPoints ? 'updated' : 'no change' })
     } catch (e) {
       results.push({ name: input.name, result: 'refused', why: (e as Error).message })
     }
   }
-  return { feed: { updatedAt: now.toISOString(), ipos }, history, results }
+  return { feed: { updatedAt: now.toISOString(), ipos }, history, results, gmp }
 }
 
-function apply(id: string, old: Ipo | undefined, input: IpoInput, now: Date) {
+function apply(id: string, old: Ipo | undefined, input: IpoInput, now: Date, savedSites: SiteHistory[]) {
   const sent = facts.filter(key => input[key] !== undefined)
   if (sent.length && !input.source) throw new Error('source is missing: send the page these facts were read from')
 
@@ -145,12 +176,24 @@ function apply(id: string, old: Ipo | undefined, input: IpoInput, now: Date) {
     changes.push({ what: key, from: old?.[key] ?? null, to: link, source: link })
   }
 
+  const check = (url: string, rupees: number, at: Date) => {
+    if (at.getTime() > now.getTime() + 5 * 60_000) throw new Error(`a GMP time for ${site(url)} is in the future`)
+    if (rupees <= -next.priceHigh) throw new Error(`GMP ${rupees} on ${site(url)} would make the share worth nothing`)
+    return { rupees: Math.round(rupees * 100) / 100, at: at.toISOString() }
+  }
+  const sites = new Map(savedSites.map(s => [site(s.url), s]))
+  const addSite = (url: string, own: Point[], current?: Point) => {
+    const points = addPoints(sites.get(site(url))?.points ?? [], own, current)
+    sites.set(site(url), { url, points })
+    return points
+  }
+  for (const { url, points } of input.gmpHistory ?? []) addSite(url, points.map(p => check(url, p.rupees, new Date(p.at))))
+
   if (input.gmp) {
     const sources = input.gmp.sources.map(({ url, rupees, websiteTime }): Source => {
-      const seen = websiteTime ? new Date(websiteTime) : now
-      if (seen.getTime() > now.getTime() + 5 * 60_000) throw new Error(`websiteTime for ${site(url)} is in the future`)
-      if (rupees <= -next.priceHigh) throw new Error(`GMP ${rupees} on ${site(url)} would make the share worth nothing`)
-      return { url, rupees: Math.round(rupees * 100) / 100, seenAt: seen.toISOString() }
+      const current = check(url, rupees, websiteTime ? new Date(websiteTime) : now)
+      const was = addSite(url, [], current).findLast(p => p.rupees !== current.rupees)?.rupees
+      return { url, rupees: current.rupees, seenAt: current.at, ...(was === undefined ? {} : { was }) }
     })
     const sites = sources.map(s => site(s.url))
     if (new Set(sites).size < sites.length) throw new Error('the same website is listed twice in gmp.sources')
@@ -171,5 +214,5 @@ function apply(id: string, old: Ipo | undefined, input: IpoInput, now: Date) {
       changes.push({ what: 'GMP', from: old?.gmp?.rupees ?? null, to: next.gmp.rupees, source: fresh.find(s => s.rupees === next.gmp!.rupees)!.url })
     }
   }
-  return { ipo: next, changes }
+  return { ipo: next, changes, sites: [...sites.values()] }
 }

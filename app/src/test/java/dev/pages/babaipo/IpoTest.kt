@@ -88,6 +88,27 @@ class IpoTest {
         assertEquals(listOf(ipo, full, ipo.copy(timesSubscribed = 3.0, gmp = Gmp(12.0, noon, listOf(GmpSource("https://example.com/ipo", 12.5, noon))))), feed.ipos)
     }
 
+    @Test fun eachWebsiteKeepsItsHistory() {
+        val at = LocalDateTime.of(2027, 1, 10, 12, 0)
+        val history = parseGmpHistory(
+            mapOf("sites" to listOf(
+                mapOf("url" to "https://www.a.in/x", "points" to listOf(mapOf("at" to "2027-01-09T18:29:00Z", "rupees" to 8L), mapOf("at" to "2027-01-10T06:30:00Z", "rupees" to 7.5))),
+                mapOf("url" to "https://old.in/x", "points" to listOf(mapOf("at" to "2027-01-09T06:30:00Z", "rupees" to 3L))),
+                mapOf("url" to "https://broken.in/x"),
+            )),
+            ZoneId.of("Asia/Kolkata"),
+        )
+        assertEquals(listOf("10 Jan, 12:00 PM", "9 Jan"), history[0].points.map { it.at.stamp() })
+        val gmp = Gmp(7.5, at, listOf(GmpSource("https://b.in/x", 5.0, at), GmpSource("https://a.in/y", 7.5, at, 8.0)))
+        // The website behind the big number first, then the others, then those that stopped.
+        val before = ipo.copy(gmp = gmp).gmpWebsites(history, d)
+        assertEquals(listOf("a.in", "b.in", "old.in"), before.map { it.now.site })
+        assertEquals(listOf(2, 0, 1), before.map { it.points.size })
+        val listed = ipo.copy(gmp = gmp).gmpWebsites(history, d.plusDays(6))
+        assertEquals(listOf(7.5 to 8.0, 3.0 to null), listed.map { it.now.rupees to it.now.was })
+        assertEquals("yesterday", history[0].points[1].at.ago(at))
+    }
+
     @Test fun remindersComeOnceAndInTime() {
         val follow = AlertChoices(followed = setOf("x"))
         fun due(today: LocalDate, choices: AlertChoices = follow, sent: Set<String> = emptySet()) = dueReminders(listOf(ipo), choices, sent, today)

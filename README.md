@@ -5,7 +5,7 @@
 A simple Android app for following Indian IPOs. It reads the IPO list from Firebase.
 
 - **IPO list:** Open, Upcoming, Closed and Listed. Tap a GMP number to see the websites it came from, and tap a website to open its page about that IPO.
-- **IPO details:** GMP and its sources, minimum investment, price, the dates still to come, the listing price, and the NSE and BSE pages.
+- **IPO details:** GMP and the history of every website it came from, minimum investment, price, the dates still to come, the listing price, and the NSE and BSE pages.
 - **Light and dark:** a switch at the top. The app remembers the choice, and follows the phone until one is made.
 - **Reminders:** a notification 3 days before an IPO opens or lists, and 1 day before it closes.
 - **Updates:** the app updates itself from GitHub releases.
@@ -16,9 +16,9 @@ GMP (grey market premium) is not an official price and can be wrong.
 
 T3 scheduled task → MCP → database → this app (read-only)
 
-The app reads one Firestore document, `app/feed`. `parseFeed` in `IpoRepository.kt` shows its format. The scheduled task is not built yet.
+The app reads the list from one Firestore document, `app/feed`, and the GMP history of an IPO from `gmp/ID` when someone opens it. `parseFeed` and `parseGmpHistory` in `IpoRepository.kt` show their format. The scheduled task is not built yet.
 
-`firestore.rules` lets anyone read that document and nobody write it.
+`firestore.rules` lets anyone read those documents and nobody write them.
 
 To build your own copy, add an Android app named `dev.pages.babaipo` to your Firebase project and put its `google-services.json` in `app/`. Git ignores that file. Without it the app builds but cannot load IPOs.
 

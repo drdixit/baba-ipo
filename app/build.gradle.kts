@@ -22,8 +22,8 @@ android {
         applicationId = "dev.pages.babaipo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.4.3"
+        versionCode = 8
+        versionName = "0.4.4"
         // Tests can point this at a server on this computer.
         val updateUrl = providers.gradleProperty("updateUrl").getOrElse("https://github.com/drdixit/baba-ipo/releases")
         buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")

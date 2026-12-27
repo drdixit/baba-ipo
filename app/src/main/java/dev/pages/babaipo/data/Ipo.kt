@@ -41,9 +41,31 @@ data class Gmp(
     val sources: List<GmpSource>,
 )
 
-data class GmpSource(val url: String, val rupees: Double, val seenAt: LocalDateTime) {
+/** [was] is the number this website showed before the current one. */
+data class GmpSource(val url: String, val rupees: Double, val seenAt: LocalDateTime, val was: Double? = null) {
     val site: String get() = runCatching { URI(url).host.removePrefix("www.") }.getOrDefault(url)
 }
+
+/** Every number one website has shown for one IPO, newest first. */
+data class GmpHistory(val url: String, val points: List<GmpPoint>)
+
+data class GmpPoint(val rupees: Double, val at: LocalDateTime)
+
+/** One website on the details page. [points] is empty until its history has loaded. */
+data class GmpWebsite(val now: GmpSource, val points: List<GmpPoint>)
+
+/** Before listing: websites with a current number first, then those that stopped. After listing only the history is left. */
+fun Ipo.gmpWebsites(history: List<GmpHistory>, today: LocalDate): List<GmpWebsite> {
+    val past = history.filter { it.points.isNotEmpty() }.map { (url, points) ->
+        GmpWebsite(GmpSource(url, points[0].rupees, points[0].at, points.getOrNull(1)?.rupees), points)
+    }
+    if (stage(today) == Stage.Listed && past.isNotEmpty()) return past
+    val current = gmp?.byImportance().orEmpty().map { source -> GmpWebsite(source, past.find { it.now.site == source.site }?.points.orEmpty()) }
+    return current + past.filter { old -> current.none { it.now.site == old.now.site } }
+}
+
+/** Only the first few websites show at once, so the one with the number people tapped comes first. */
+fun Gmp.byImportance() = sources.sortedByDescending { it.rupees == rupees }
 
 enum class Stage(val label: String) { Open("Open"), Upcoming("Upcoming"), Closed("Closed"), Listed("Listed") }
 
@@ -53,6 +75,9 @@ fun Ipo.stage(today: LocalDate) = when {
     today <= lists && listingPrice == null -> Stage.Closed
     else -> Stage.Listed
 }
+
+/** SME IPOs work differently and cost far more to enter, so only they get a label. */
+val Ipo.smeLabel get() = if (board == "SME") " · SME" else ""
 
 /** The one thing that matters next, such as "Closes tomorrow". */
 fun Ipo.nextStep(today: LocalDate): String = when {
@@ -88,9 +113,15 @@ private val clock = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
 fun LocalDate.short(): String = format(dayMonth)
 
+/** Some websites give only a day. The server saves that as the last minute of the day. */
+private val LocalDateTime.isWholeDay get() = hour == 23 && minute == 59
+
+/** "22 Dec, 5:10 PM" */
+fun LocalDateTime.stamp(): String = toLocalDate().short() + if (isWholeDay) "" else ", ${format(clock)}"
+
 fun LocalDateTime.ago(now: LocalDateTime): String =
     when (val days = ChronoUnit.DAYS.between(toLocalDate(), now.toLocalDate())) {
-        1L -> "yesterday, ${format(clock)}"
+        1L -> if (isWholeDay) "yesterday" else "yesterday, ${format(clock)}"
         // Below zero happens just after midnight, when data is newer than the screen's clock.
         else -> if (days <= 0) format(clock) else "$days days ago"
     }

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.pages.babaipo.data.GmpHistory
 import dev.pages.babaipo.data.IpoFeed
 import dev.pages.babaipo.data.IpoRepository
 import java.io.IOException
@@ -19,6 +20,7 @@ class RefreshTest {
     private var next = CompletableDeferred<IpoFeed>()
     private val repository = object : IpoRepository {
         override suspend fun load(): IpoFeed { loads++; return next.await() }
+        override suspend fun gmpHistory(id: String) = emptyList<GmpHistory>()
     }
 
     private val test = InstrumentationRegistry.getInstrumentation()

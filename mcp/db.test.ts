@@ -37,6 +37,9 @@ test('an AI can save, read back and see the history, and the app cannot read the
   const open = (path: string) => fetch(`http://${local}/v1/projects/${process.env.BABA_IPO_PROJECT}/databases/(default)/documents/${path}`)
   assert.equal((await open('app/feed')).status, 200)
   assert.equal((await open('history')).status, 403)
+  const points = (await (await open('gmp/test-company')).json()).fields.sites.arrayValue.values[0].mapValue.fields.points.arrayValue.values
+  assert.equal(points.length, 2)
+  assert.equal((await open('gmp')).status, 403)
 
   child.stdin.end()
   assert.equal(await new Promise(done => child.once('exit', done)), 0)

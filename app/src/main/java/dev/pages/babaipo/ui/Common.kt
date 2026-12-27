@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,14 +28,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -47,32 +52,46 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.pages.babaipo.R
 import dev.pages.babaipo.data.Gmp
+import dev.pages.babaipo.data.GmpSource
 import dev.pages.babaipo.data.ago
+import dev.pages.babaipo.data.byImportance
 import dev.pages.babaipo.data.signedRupees
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 val CardRadius = 20.dp
 
@@ -145,28 +164,41 @@ fun AppleSwitch(on: Boolean, onColor: Color = extraColors.switchOn, icon: Int? =
     }
 }
 
+/** Each part is as wide as its word needs, and all words shrink together when a phone is narrow or uses large text. */
 @Composable
 fun SegmentedControl(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
     BoxWithConstraints(modifier.fillMaxWidth().height(48.dp)) {
-        val segment = (maxWidth - 4.dp) / labels.size
-        val x by animateDpAsState(segment * selected, label = "segment")
+        val words = with(LocalDensity.current) {
+            labels.map { measurer.measure(it, style.copy(fontWeight = FontWeight.SemiBold), softWrap = false).size.width.toDp() + 1.dp }
+        }
+        val room = maxWidth - 4.dp
+        val all = words.fold(0.dp) { sum, word -> sum + word }
+        val scale = ((room - 8.dp * labels.size) / all).coerceAtMost(1f)
+        val space = (room - all * scale) / labels.size
+        val widths = words.map { it * scale + space }
+        val x by animateDpAsState(widths.take(selected).fold(0.dp) { sum, width -> sum + width }, label = "segment")
+        val width by animateDpAsState(widths[selected], label = "width")
         Box(Modifier.align(Alignment.Center).fillMaxWidth().height(40.dp).background(extraColors.segmentTrack, RoundedCornerShape(12.dp)))
         Box(
-            Modifier.align(Alignment.CenterStart).padding(start = 2.dp).offset(x = x).size(segment, 36.dp)
+            Modifier.align(Alignment.CenterStart).padding(start = 2.dp).offset(x = x).size(width, 36.dp)
                 .shadow(1.dp, RoundedCornerShape(10.dp)).background(extraColors.segmentThumb, RoundedCornerShape(10.dp)),
         )
         Row(Modifier.fillMaxSize().padding(horizontal = 2.dp).selectableGroup()) {
             labels.forEachIndexed { i, label ->
                 Box(
-                    Modifier.weight(1f).fillMaxHeight()
+                    Modifier.width(widths[i]).fillMaxHeight()
                         .selectable(i == selected, interactionSource = null, indication = null, role = Role.Tab) { onSelect(i) },
                     Alignment.Center,
                 ) {
                     Text(
                         label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = style,
+                        fontSize = style.fontSize * scale,
                         fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -262,49 +294,105 @@ fun ExpandArrow(open: Boolean) {
     )
 }
 
-/** Where a GMP number came from, set into the card so it reads as part of the row above. */
+/** A grey box inside a card, so what unrolls reads as part of the row above it. */
 @Composable
-fun GmpSources(gmp: Gmp, now: LocalDateTime, officialPages: List<Pair<String, String>> = emptyList()) {
-    Column(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+fun Inset(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+    content = content,
+)
+
+/** The first [few] items, and one button for the rest. */
+@Composable
+fun <T> ColumnScope.FirstFew(items: List<T>, few: Int, onOpen: () -> Unit = {}, row: @Composable (Int, T) -> Unit) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    items.take(few).forEachIndexed { i, item -> row(i, item) }
+    if (items.size <= few) return
+    Expandable(all) { Column { items.drop(few).forEachIndexed { i, item -> row(few + i, item) } } }
+    Box(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) {
+            all = !all
+            if (all) onOpen()
+        }.heightIn(min = 48.dp),
+        Alignment.Center,
     ) {
-        gmp.sources.forEach { source ->
-            LinkRow(source.site, source.url, MaterialTheme.typography.bodyMedium, 14.dp) {
-                Text(
-                    source.seenAt.ago(now),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(signedRupees(source.rupees), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        officialPages.forEach { (name, url) -> LinkRow(name, url, MaterialTheme.typography.bodyMedium, 14.dp) }
+        Text(
+            if (all) "Show less" else "Show all ${items.size}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
-/** Opens a website. */
+/** The websites a GMP came from, each opening its page about this IPO. */
 @Composable
-fun LinkRow(text: String, url: String, style: TextStyle, side: Dp = 16.dp, end: @Composable RowScope.() -> Unit = {}) {
+fun GmpSources(gmp: Gmp, now: LocalDateTime, officialPages: List<Pair<String, String>>, onMore: () -> Unit) = Inset {
     val links = LocalUriHandler.current
-    Row(
-        Modifier.fillMaxWidth()
-            // A phone without a browser must not crash the app.
-            .clickable(onClickLabel = "Open website", role = Role.Button) { runCatching { links.openUri(url) } }
-            .heightIn(min = 48.dp).padding(horizontal = side, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text,
-            Modifier.weight(1f),
-            style = style,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        end()
+    FirstFew(gmp.byImportance(), 3, onMore) { _, source ->
+        Row(
+            Modifier.fillMaxWidth().clickable(onClickLabel = "Open website", role = Role.Button) { links.open(source.url) }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { WebsiteNumbers(source, source.seenAt.ago(now), MaterialTheme.colorScheme.primary) }
     }
+    if (officialPages.isNotEmpty()) {
+        HorizontalDivider(thickness = 0.7.dp)
+        OfficialPages(officialPages)
+    }
+}
+
+/** Website and time on the left, its number and the one before it on the right. */
+@Composable
+fun RowScope.WebsiteNumbers(source: GmpSource, time: String, color: Color) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+        Text(source.site, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(time, style = MaterialTheme.typography.bodySmall, color = muted)
+    }
+    Column(horizontalAlignment = Alignment.End) {
+        Text(signedRupees(source.rupees), style = MaterialTheme.typography.bodyMedium)
+        if (source.was != null) Text("was ${signedRupees(source.was)}", style = MaterialTheme.typography.bodySmall, color = muted)
+    }
+}
+
+/** NSE and BSE side by side: they are only links. */
+@Composable
+fun OfficialPages(pages: List<Pair<String, String>>) {
+    val links = LocalUriHandler.current
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        pages.forEachIndexed { i, (name, url) ->
+            if (i > 0) VerticalDivider(Modifier.padding(vertical = 12.dp), thickness = 0.7.dp)
+            Box(
+                Modifier.weight(1f).clickable(onClickLabel = "Open website", role = Role.Button) { links.open(url) }.heightIn(min = 48.dp),
+                Alignment.Center,
+            ) { Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+        }
+    }
+}
+
+/** A phone without a browser must not crash the app. */
+fun UriHandler.open(url: String) { runCatching { openUri(url) } }
+
+/** Scrolls something that just grew into view, so what unrolled is not hidden below the screen. */
+class Reveal(private val scope: CoroutineScope, private val bottomBar: Float) {
+    private val requester = BringIntoViewRequester()
+    private var size = IntSize.Zero
+    val modifier = Modifier.bringIntoViewRequester(requester).onSizeChanged { size = it }
+
+    fun afterOpening() {
+        scope.launch {
+            // Waits for the unrolling, or only half of it would be scrolled to.
+            delay(350)
+            requester.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + bottomBar))
+        }
+    }
+}
+
+@Composable
+fun rememberReveal(): Reveal {
+    val scope = rememberCoroutineScope()
+    val bottomBar = WindowInsets.navigationBars.getBottom(LocalDensity.current) + with(LocalDensity.current) { 16.dp.toPx() }
+    return remember(scope, bottomBar) { Reveal(scope, bottomBar) }
 }
 
 /** Shown wherever a reminder is on but Android would not show it. */

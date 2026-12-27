@@ -35,7 +35,7 @@ serveStdio(() => {
     {
       title: 'Add or update IPOs',
       description:
-        'Adds new IPOs and updates saved ones. Everything that changes is kept in the history. Each IPO is saved or refused by itself: read the result, and fix a refused one only with facts you really found. The app shows the middle GMP of the websites you send. After a full check that found nothing to change, call it with an empty list so the app knows the data was checked.',
+        'Adds new IPOs and updates saved ones. Everything that changes is kept in the history. Each IPO is saved or refused by itself: read the result, and fix a refused one only with facts you really found. The app shows the middle GMP of the websites you send, and every older number under GMP history. After a full check that found nothing to change, call it with an empty list so the app knows the data was checked.',
       inputSchema: z.strictObject({ ipos: z.array(IpoInput).max(100) }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
