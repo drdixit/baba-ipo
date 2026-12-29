@@ -106,7 +106,7 @@ export const readers: Record<SiteName, (url: string, text: string, now: Date) =>
     return {
       url,
       allotment: day(first(text, /Allotment finalised (?:Tentative )?[A-Za-z]{3}, (\d+ \w+ \d{4})/)),
-      listed: number(first(text, /[Ii]t listed at ₹([\d,.]*\d)/)),
+      listed: number(first(text, /(?:\b[Ii]t|IPO listing price\? [^?₹]{2,90}?) listed at ₹([\d,.]*\d)/)),
       size: number(first(text, /issue size is ₹([\d,.]*\d) crore/)),
       ...(rupees === undefined || !time ? {} : doubted ? {} : { gmp: { rupees, time } }),
       unverified: doubted ? (rupees ?? number(first(text, new RegExp(`single-source (${amount})`)))) : undefined,

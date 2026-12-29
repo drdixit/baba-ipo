@@ -14,6 +14,9 @@ test('reads each website, and nothing when its words change', () => {
   assert.deepEqual([alphave.allotment, alphave.size], ['2026-12-31', 435])
   assert.equal(read('alphave', 'The grey market premium reported for the Sagar Limited IPO is ₹0 as of 27 Dec, 8:30 pm — no premium').gmp!.rupees, 0)
   assert.equal(read('alphave', 'X IPO GMP is ₹-4 as of 27 Dec, 8:30 pm').gmp!.rupees, -4)
+  assert.equal(read('alphave', 'What was the Eco Fuel Systems (India) IPO listing price? Eco Fuel Systems (India) Limited listed at ₹90, a discount of 16.7% on the ₹108 issue price.').listed, 90)
+  assert.equal(read('alphave', 'It listed at ₹807.4, a premium.').listed, 807.4)
+  assert.equal(read('alphave', 'What was the X IPO listing price? X has not listed yet. When did Y list? Y listed at ₹50.').listed, undefined)
 
   const doubted = read('alphave', 'X IPO is ₹50 as of 27 Dec, 8:30 pm. so this page marks it unverified. GMP history · 1 change since 26 Dec 26 Dec 4:45 PM ₹ 50 +30')
   assert.deepEqual([doubted.gmp, doubted.unverified, doubted.points], [undefined, 50, []])
